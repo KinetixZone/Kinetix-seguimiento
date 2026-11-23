@@ -79,6 +79,7 @@ export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = (
 }) => {
   const [avatarSuccess, setAvatarSuccess] = useState(false);
   const [logoSuccess, setLogoSuccess] = useState(false);
+  const [passwordSuccess, setPasswordSuccess] = useState(false);
   const [customLogoInput, setCustomLogoInput] = useState('');
   const [newPasswordInput, setNewPasswordInput] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState(() => {
@@ -124,11 +125,13 @@ export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = (
 
   const isStaff = currentUser.role === 'staff';
   const isOwner = isStaff && (currentUser.staffRole === 'owner' || !currentUser.staffRole);
-  const isCoachGus = isStaff && currentUser.staffRole === 'coach';
+  const DEFAULT_KINETIX_LOGO = '/assets/aistudio/logo.png_02f8a860.jpg';
+  const isCustomLogo = Boolean(gymLogoUrl && gymLogoUrl !== DEFAULT_KINETIX_LOGO);
 
   // Handle user uploading their own avatar (compressed to <= 256px JPEG so Supabase stays fast)
   const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     if (file.size > 8 * 1024 * 1024) {
@@ -146,9 +149,10 @@ export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = (
     } catch {}
   };
 
-  // Handle gym coach uploading the gym logo (compressed to <= 400px)
+  // Handle coach/staff uploading a custom gym logo (compressed to <= 400px & saved to 'kinetix_gym_logo')
   const handleLogoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     if (file.size > 8 * 1024 * 1024) {
@@ -160,6 +164,9 @@ export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = (
       const mime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
       const compressed = await compressImageFileToDataUrl(file, 400, mime, 0.85);
       if (compressed) {
+        try {
+          localStorage.setItem('kinetix_gym_logo', compressed);
+        } catch {}
         onUpdateGymLogo(compressed);
         setLogoSuccess(true);
         setTimeout(() => setLogoSuccess(false), 2000);
@@ -168,8 +175,12 @@ export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = (
   };
 
   const handleApplyLogoUrl = () => {
-    if (customLogoInput.trim()) {
-      onUpdateGymLogo(customLogoInput.trim());
+    const trimmed = customLogoInput.trim();
+    if (trimmed) {
+      try {
+        localStorage.setItem('kinetix_gym_logo', trimmed);
+      } catch {}
+      onUpdateGymLogo(trimmed);
       setCustomLogoInput('');
       setLogoSuccess(true);
       setTimeout(() => setLogoSuccess(false), 2000);
@@ -178,7 +189,7 @@ export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = (
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-fade-in">
-      <div className="w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-3xl p-5 space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl">
+      <div className="user-profile-and-logo-modal w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-3xl p-5 space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
           <div className="flex items-center gap-2">
@@ -271,13 +282,13 @@ export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = (
           </p>
         </div>
 
-        {/* SECTION 2: GYM LOGO CUSTOMIZATION (EXCLUSIVA PARA DUEÑOS: LESLIE & JORGE) */}
-        {isOwner && (
+        {/* SECTION 2: GYM LOGO CUSTOMIZATION (PARA COACHES & DUEÑOS) */}
+        {isStaff && (
           <div className="p-4 rounded-2xl bg-neutral-950/80 border border-red-900/40 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-red-500" />
-                <span className="text-xs font-bold text-white">Logo Oficial del Gimnasio (Dueños)</span>
+                <span className="text-xs font-bold text-white">Logo Oficial del Gimnasio (Coach & Staff)</span>
               </div>
               {logoSuccess && (
                 <span className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
@@ -287,23 +298,17 @@ export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = (
             </div>
 
             <div className="flex items-center gap-3">
-              <div className="w-14 h-14 rounded-2xl bg-neutral-900 border border-neutral-800 flex items-center justify-center p-1.5 overflow-hidden shrink-0">
-                {gymLogoUrl ? (
-                  <img
-                    src={gymLogoUrl}
-                    alt="Logo Gimnasio"
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <div className="w-full h-full rounded-xl bg-blue-600 flex items-center justify-center text-white font-extrabold text-sm shadow-md">
-                    KZ
-                  </div>
-                )}
+              <div className="w-14 h-14 rounded-2xl bg-[#050507] border border-cyan-500/30 flex items-center justify-center p-1 overflow-hidden shrink-0">
+                <img
+                  src={gymLogoUrl || DEFAULT_KINETIX_LOGO}
+                  alt="Logo Gimnasio"
+                  className="w-full h-full object-cover rounded-xl"
+                />
               </div>
 
               <div className="flex-1 space-y-1.5">
                 <span className="text-xs text-neutral-300 font-medium block">
-                  {gymLogoUrl ? 'Logo personalizado activo' : 'Logo Kinetix Oficial'}
+                  {isCustomLogo ? 'Logo personalizado activo' : 'Logo Kinetix Oficial (Lobo)'}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -312,19 +317,22 @@ export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = (
                     className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-red-500/20 active:scale-95 transition-all"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Subir Logo</span>
+                    <span>Cambiar Logo</span>
                   </button>
 
-                  {gymLogoUrl && (
+                  {isCustomLogo && (
                     <button
                       type="button"
                       onClick={() => {
+                        try {
+                          localStorage.removeItem('kinetix_gym_logo');
+                        } catch {}
                         onUpdateGymLogo(null);
                         setLogoSuccess(true);
                         setTimeout(() => setLogoSuccess(false), 2000);
                       }}
                       className="p-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-white transition-colors"
-                      title="Restablecer logo predeterminado"
+                      title="Restablecer logo oficial del Lobo Kinetix"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                     </button>
@@ -472,9 +480,9 @@ export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = (
                     try {
                       localStorage.setItem(`kinetix_pwd_${currentUser.id}`, newPasswordInput.trim());
                     } catch {}
-                    setAvatarSuccess(true);
+                    setPasswordSuccess(true);
                     setNewPasswordInput('');
-                    setTimeout(() => setAvatarSuccess(false), 2500);
+                    setTimeout(() => setPasswordSuccess(false), 2500);
                   }
                 }}
                 disabled={!newPasswordInput.trim()}
@@ -483,7 +491,7 @@ export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = (
                 Actualizar
               </button>
             </div>
-            {avatarSuccess && (
+            {passwordSuccess && (
               <span className="text-[10px] text-emerald-400 font-semibold block animate-fade-in">
                 ✓ Contraseña actualizada correctamente en tu dispositivo.
               </span>
