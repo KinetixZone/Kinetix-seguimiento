@@ -7195,12 +7195,15 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                               className="w-full accent-blue-500 cursor-pointer"
                             />
                             <input
-                              type="text"
-                              inputMode="decimal"
-                              value={quickCooperDraft ?? String(quickCooperLevel)}
+                              type="number"
+                              step="0.1"
+                              min="0.5"
+                              max="21"
+                              value={quickCooperDraft ?? quickCooperLevel}
                               onChange={(e) => {
                                 const text = e.target.value;
                                 setQuickCooperDraft(text);
+                                if (text === '') return;
                                 const raw = parseFloat(text.replace(',', '.'));
                                 if (!Number.isNaN(raw)) {
                                   const lvl = Math.max(0.5, Math.min(21, Math.round(raw * 10) / 10));
@@ -7211,7 +7214,7 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                               onBlur={() => setQuickCooperDraft(null)}
                               className="w-16 bg-neutral-900 border border-blue-500/60 rounded-lg px-1.5 py-1 text-xs text-blue-300 font-mono font-bold text-center outline-none"
                               placeholder="2.1"
-                              title="Nivel o Palier con decimales (ej. 2.1)"
+                              title="Nivel con decimales (ej. 2.1, 2.2)"
                             />
                             <input
                               type="number"

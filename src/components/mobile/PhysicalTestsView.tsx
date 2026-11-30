@@ -401,6 +401,7 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
       setCooperLapsCount(latest.cooperTest.lapsCount || 0);
       setCooperMetersPerLap(latest.cooperTest.metersPerLap || (latest.cooperTest.lapLocation === 'inside' ? 250 : 400));
       setSelectedNavetteLevel(latest.cooperTest.navetteLevelNumber || (latest.cooperTest.variant === 'navette' ? latest.cooperTest.levelNumber : 5));
+      setNavetteInputDraft(null);
 
       // Endurance Test state
       const endStatus = latest.enduranceTest?.status || 
@@ -465,6 +466,7 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
       setCooperLapsCount(0);
       setCooperMetersPerLap(400);
       setSelectedNavetteLevel(5);
+      setNavetteInputDraft(null);
       setEnduranceStatus('completed');
       setEnduranceReason('');
       setEnduranceExerciseName('Evaluación de Resistencia Funcional');
@@ -560,9 +562,9 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
           levelNumber: isCooperDone ? (cooperVariant === 'navette' ? selectedNavetteLevel : selectedCooperLevel) : 0,
           description: isCooperDone 
             ? (cooperVariant === 'both'
-                ? `Ambos Tests Realizados: Cooper (${effectiveCooperDistance}m, Nivel ${selectedCooperLevel}) y Course Navette (Palier ${selectedNavetteLevel} de 20).`
+                ? `Ambos Tests Realizados: Cooper (${effectiveCooperDistance}m, Nivel ${selectedCooperLevel}) y Course Navette (Nivel ${selectedNavetteLevel} de 20).`
                 : cooperVariant === 'navette'
-                ? `Course Navette: Nivel ${selectedNavetteLevel} de 20 (Palier completado).`
+                ? `Course Navette: Nivel ${selectedNavetteLevel} de 20 completado.`
                 : cooperVariant === 'laps'
                 ? `Test Cooper 2 (Por Vueltas): ${cooperLapsCount} vueltas ${cooperLapLocation === 'outside' ? 'afuera (circuito exterior)' : 'adentro (circuito box)'} (${cooperMetersPerLap}m c/u = ${effectiveCooperDistance.toLocaleString()}m).`
                 : levelInfo.description)
@@ -2376,7 +2378,7 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                   <>
                     <div className="text-center py-2 space-y-2">
                       <span className="text-[11px] font-mono tracking-widest text-blue-400 uppercase font-bold">
-                        {isNavette ? 'Palier / Nivel Alcanzado en Course Navette' : 'Nivel Alcanzado en Test de 12 Minutos'}
+                        {isNavette ? 'Nivel Alcanzado en Course Navette' : 'Nivel Alcanzado en Test de 12 Minutos'}
                       </span>
                       
                       <div className="text-5xl font-extrabold text-white tracking-tight font-brand">
@@ -2385,7 +2387,7 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
 
                       <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-neutral-950 border border-neutral-800 text-xs font-semibold text-red-400">
                         <Flame className="w-3.5 h-3.5 text-red-500" />
-                        <span>{latestAerobicEval.cooperTest.level ? latestAerobicEval.cooperTest.level.replace(/Nivel \d\s*\(/, '').replace(/\)/, '') : 'Excelente / Élite Kinetix'}</span>
+                        <span>{latestAerobicEval.cooperTest.level ? latestAerobicEval.cooperTest.level.replace(/Nivel \d+(?:\.\d+)?\s*\(/, '').replace(/\)/, '') : 'Excelente / Élite Kinetix'}</span>
                       </div>
 
                       <div className="flex items-center justify-center">
@@ -2412,7 +2414,7 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                         {Array.from({ length: 20 }, (_, i) => i + 1).map((lvl) => {
                           const currentLvl = latestAerobicEval.cooperTest.levelNumber || 10;
                           const isReached = lvl <= currentLvl;
-                          const isCurrent = lvl === currentLvl;
+                          const isCurrent = lvl === Math.floor(currentLvl);
                           return (
                             <div
                               key={lvl}
@@ -3789,24 +3791,50 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                             </button>
                           </div>
 
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="number"
-                              min="0"
-                              step="any"
-                              value={optionalDistance === 0 ? '' : optionalDistance}
-                              placeholder="0"
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                if (raw === '') {
-                                  setOptionalDistance(0);
-                                  return;
-                                }
-                                setOptionalDistance(Math.max(0, parseInt(raw, 10) || 0));
-                              }}
-                              className="flex-1 bg-neutral-900 border border-amber-500/60 focus:border-amber-400 rounded-xl px-3 py-1.5 font-mono font-extrabold text-amber-400 text-base outline-none"
-                            />
-                            <span className="text-xs text-neutral-300 font-mono font-bold pr-1">metros</span>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.1"
+                                value={optionalDistance === 0 ? '' : Number((optionalDistance / 1000).toFixed(2))}
+                                placeholder="2.1"
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  if (raw === '') {
+                                    setOptionalDistance(0);
+                                    return;
+                                  }
+                                  const km = Math.max(0, parseFloat(raw) || 0);
+                                  const dist = Math.round(km * 1000);
+                                  setOptionalDistance(dist);
+                                  setSelectedCooperLevel(getLevelFromDistance(dist));
+                                }}
+                                className="w-full bg-neutral-900 border border-amber-500/60 focus:border-amber-400 rounded-xl px-3 py-1.5 font-mono font-extrabold text-amber-400 text-base outline-none"
+                              />
+                              <span className="text-xs text-neutral-300 font-mono font-bold shrink-0">km</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={optionalDistance === 0 ? '' : optionalDistance}
+                                placeholder="2100"
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  if (raw === '') {
+                                    setOptionalDistance(0);
+                                    return;
+                                  }
+                                  const dist = Math.max(0, Math.round(parseFloat(raw) || 0));
+                                  setOptionalDistance(dist);
+                                  setSelectedCooperLevel(getLevelFromDistance(dist));
+                                }}
+                                className="w-full bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl px-3 py-1.5 font-mono font-bold text-white text-base outline-none"
+                              />
+                              <span className="text-xs text-neutral-400 font-mono shrink-0">m</span>
+                            </div>
                           </div>
 
                           <span className="text-[10px] text-neutral-400 block font-mono">
@@ -3821,7 +3849,7 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                           <div className="p-3 rounded-2xl bg-purple-950/25 border border-purple-500/40 space-y-2.5">
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-[11px] font-bold text-purple-300">
-                                🎽 Course Navette · Palier / Nivel (acepta decimales ej. 2.1, 2.2)
+                                🎽 Course Navette · Nivel (acepta decimales ej. 2.1, 2.2)
                               </span>
                               <span className="text-[11px] text-purple-200 font-mono font-bold bg-purple-950/90 px-2 py-0.5 rounded border border-purple-500/40 shrink-0">
                                 Nivel {selectedNavetteLevel}
@@ -3840,12 +3868,15 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                                 -0.1
                               </button>
                               <input
-                                type="text"
-                                inputMode="decimal"
-                                value={navetteInputDraft ?? String(selectedNavetteLevel)}
+                                type="number"
+                                step="0.1"
+                                min="0.5"
+                                max="21"
+                                value={navetteInputDraft ?? selectedNavetteLevel}
                                 onChange={(e) => {
                                   const raw = e.target.value;
                                   setNavetteInputDraft(raw);
+                                  if (raw === '') return;
                                   const val = parseFloat(raw.replace(',', '.'));
                                   if (!Number.isNaN(val)) {
                                     setSelectedNavetteLevel(Math.max(0.5, Math.min(21, Math.round(val * 10) / 10)));
@@ -3895,6 +3926,42 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                         {/* TEST COOPER NORMAL: SELECTOR DE 20 NIVELES */}
                         {(cooperVariant === 'standard' || cooperVariant === 'both') && (
                           <>
+                            <div className="p-2.5 rounded-xl bg-neutral-950 border border-blue-500/30 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <label className="text-[10px] text-blue-300 font-semibold">
+                                  Distancia recorrida en 12 min (km, ej. 2.1 o 2.2):
+                                </label>
+                                <span className="text-[10px] text-neutral-400 font-mono">
+                                  {optionalDistance > 0 ? `${optionalDistance} m` : 'Opcional'}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  min="0"
+                                  max="10"
+                                  value={optionalDistance === 0 ? '' : Number((optionalDistance / 1000).toFixed(2))}
+                                  placeholder="Ej. 2.1"
+                                  onChange={(e) => {
+                                    const raw = e.target.value;
+                                    if (raw === '') {
+                                      setOptionalDistance(0);
+                                      return;
+                                    }
+                                    const km = Math.max(0, parseFloat(raw) || 0);
+                                    const meters = Math.round(km * 1000);
+                                    setOptionalDistance(meters);
+                                    if (meters > 0) {
+                                      setSelectedCooperLevel(getLevelFromDistance(meters));
+                                    }
+                                  }}
+                                  className="flex-1 bg-neutral-900 border border-blue-500/50 focus:border-blue-400 rounded-lg px-2.5 py-1.5 font-mono font-bold text-blue-300 text-xs outline-none"
+                                />
+                                <span className="text-[11px] text-neutral-400 font-mono">km</span>
+                              </div>
+                            </div>
+
                             <div className="flex items-center justify-between">
                               <span className="text-[10px] text-neutral-400">Escala Oficial de Nivel Cooper (1 al 20):</span>
                               <span className="text-[11px] text-blue-400 font-mono font-bold bg-blue-950/80 px-2 py-0.5 rounded border border-blue-800/60">
@@ -4808,7 +4875,7 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                         className={`py-1.5 px-1 rounded-lg font-bold transition-all text-center ${
                           cooperVariant === 'navette' ? 'bg-purple-600 text-white shadow-sm' : 'text-neutral-400 hover:text-white'
                         }`}
-                        title="Course Navette (Palier 1 al 20)"
+                        title="Course Navette (Nivel 1 al 20)"
                       >
                         🎽 Navette
                       </button>
@@ -4956,17 +5023,50 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                               ↺ Recalcular
                             </button>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="number"
-                              min="0"
-                              step="10"
-                              value={optionalDistance}
-                              onChange={(e) => setOptionalDistance(Math.max(0, parseInt(e.target.value) || 0))}
-                              className="flex-1 bg-neutral-950 border border-amber-500/50 focus:border-amber-400 rounded-lg px-2.5 py-1 font-mono font-bold text-white text-xs outline-none"
-                              placeholder="Metros totales..."
-                            />
-                            <span className="text-xs text-neutral-400 font-mono">metros</span>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.1"
+                                value={optionalDistance === 0 ? '' : Number((optionalDistance / 1000).toFixed(2))}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  if (raw === '') {
+                                    setOptionalDistance(0);
+                                    return;
+                                  }
+                                  const km = Math.max(0, parseFloat(raw) || 0);
+                                  const dist = Math.round(km * 1000);
+                                  setOptionalDistance(dist);
+                                  setSelectedCooperLevel(getLevelFromDistance(dist));
+                                }}
+                                className="w-full bg-neutral-950 border border-amber-500/50 focus:border-amber-400 rounded-lg px-2.5 py-1 font-mono font-bold text-amber-300 text-xs outline-none"
+                                placeholder="2.1"
+                              />
+                              <span className="text-xs text-neutral-400 font-mono">km</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min="0"
+                                step="10"
+                                value={optionalDistance === 0 ? '' : optionalDistance}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  if (raw === '') {
+                                    setOptionalDistance(0);
+                                    return;
+                                  }
+                                  const dist = Math.max(0, Math.round(parseFloat(raw) || 0));
+                                  setOptionalDistance(dist);
+                                  setSelectedCooperLevel(getLevelFromDistance(dist));
+                                }}
+                                className="w-full bg-neutral-950 border border-neutral-700 focus:border-amber-400 rounded-lg px-2.5 py-1 font-mono font-bold text-white text-xs outline-none"
+                                placeholder="Metros totales..."
+                              />
+                              <span className="text-xs text-neutral-400 font-mono">m</span>
+                            </div>
                           </div>
                           <span className="text-[10px] text-neutral-500 block font-mono">
                             Calculado: ~{Math.round(cooperLapsCount * cooperMetersPerLap)}m ({cooperLapsCount} vueltas × {cooperMetersPerLap}m).
@@ -4979,7 +5079,7 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                           <div className="p-2.5 rounded-xl bg-purple-950/25 border border-purple-500/40 space-y-2">
                             <div className="flex items-center justify-between">
                               <span className="text-[10px] text-purple-300 font-bold font-mono">
-                                Course Navette · Palier/Nivel (ej. 2.1, 2.2):
+                                Course Navette · Nivel (ej. 2.1, 2.2):
                               </span>
                               <span className="text-[10px] text-purple-200 font-mono font-bold">
                                 Nivel {selectedNavetteLevel}
@@ -4997,12 +5097,15 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                                 -0.1
                               </button>
                               <input
-                                type="text"
-                                inputMode="decimal"
-                                value={navetteInputDraft ?? String(selectedNavetteLevel)}
+                                type="number"
+                                step="0.1"
+                                min="0.5"
+                                max="21"
+                                value={navetteInputDraft ?? selectedNavetteLevel}
                                 onChange={(e) => {
                                   const raw = e.target.value;
                                   setNavetteInputDraft(raw);
+                                  if (raw === '') return;
                                   const val = parseFloat(raw.replace(',', '.'));
                                   if (!Number.isNaN(val)) {
                                     setSelectedNavetteLevel(Math.max(0.5, Math.min(21, Math.round(val * 10) / 10)));
@@ -5047,6 +5150,34 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
 
                         {(cooperVariant === 'standard' || cooperVariant === 'both') && (
                           <>
+                            <div className="flex items-center justify-between gap-2 pb-1">
+                              <span className="text-[10px] text-blue-300 font-mono">Distancia (km, ej. 2.1):</span>
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  min="0"
+                                  max="10"
+                                  value={optionalDistance === 0 ? '' : Number((optionalDistance / 1000).toFixed(2))}
+                                  placeholder="2.1"
+                                  onChange={(e) => {
+                                    const raw = e.target.value;
+                                    if (raw === '') {
+                                      setOptionalDistance(0);
+                                      return;
+                                    }
+                                    const km = Math.max(0, parseFloat(raw) || 0);
+                                    const meters = Math.round(km * 1000);
+                                    setOptionalDistance(meters);
+                                    if (meters > 0) {
+                                      setSelectedCooperLevel(getLevelFromDistance(meters));
+                                    }
+                                  }}
+                                  className="w-20 bg-neutral-950 border border-blue-500/50 focus:border-blue-400 rounded-lg px-2 py-0.5 text-center font-mono font-bold text-blue-300 text-xs outline-none"
+                                />
+                                <span className="text-[10px] text-neutral-400 font-mono">km</span>
+                              </div>
+                            </div>
                             <div className="flex items-center justify-between">
                               <span className="text-[10px] text-neutral-400 font-mono">Nivel Cooper (1 al 20):</span>
                               <span className="text-[10px] text-blue-400 font-mono font-bold">Nivel {selectedCooperLevel} de 20</span>

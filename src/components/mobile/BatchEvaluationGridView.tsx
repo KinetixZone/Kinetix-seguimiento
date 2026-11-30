@@ -403,8 +403,8 @@ export const BatchEvaluationGridView: React.FC<BatchEvaluationGridViewProps> = (
     }
 
     if (row.cooperVariant === 'navette') {
-      const lvl = Math.max(1, Math.min(20, row.cooperNavetteLevel || 5));
-      const catalog = COOPER_LEVELS_CATALOG[lvl] || COOPER_LEVELS_CATALOG[5];
+      const lvl = Math.max(0.5, Math.min(21, Math.round((row.cooperNavetteLevel || 5) * 10) / 10));
+      const catalog = COOPER_LEVELS_CATALOG[Math.floor(lvl)] || COOPER_LEVELS_CATALOG[5];
       return {
         level: `Nivel ${lvl} (Course Navette)`,
         levelNumber: lvl,
@@ -448,7 +448,7 @@ export const BatchEvaluationGridView: React.FC<BatchEvaluationGridViewProps> = (
     const vo2max = Number(((dist - 504.9) / 44.73).toFixed(1));
 
     if (row.cooperVariant === 'both') {
-      const navLvl = Math.max(1, Math.min(20, row.cooperNavetteLevel || 5));
+      const navLvl = Math.max(0.5, Math.min(21, Math.round((row.cooperNavetteLevel || 5) * 10) / 10));
       return {
         level: `Cooper Nivel ${levelNum} · Navette Nivel ${navLvl}`,
         levelNumber: levelNum,
@@ -1154,7 +1154,7 @@ export const BatchEvaluationGridView: React.FC<BatchEvaluationGridViewProps> = (
                                     className={`py-1 rounded text-[10px] font-bold text-center transition-all ${
                                       row.cooperVariant === 'navette' ? 'bg-purple-600 text-white shadow-sm' : 'text-neutral-400 hover:text-white'
                                     }`}
-                                    title="Course Navette (Palier / Nivel 1 al 20)"
+                                    title="Course Navette (Nivel 1 al 20)"
                                   >
                                     Navette
                                   </button>
@@ -1302,26 +1302,37 @@ export const BatchEvaluationGridView: React.FC<BatchEvaluationGridViewProps> = (
                                 {row.cooperVariant === 'navette' && (
                                   <div className="space-y-1.5">
                                     <div className="flex items-center justify-between gap-1">
-                                      <span className="text-[10px] text-neutral-400">Nivel Navette (1 al 20):</span>
+                                      <span className="text-[10px] text-neutral-400">Nivel Navette (ej. 2.1, 2.2):</span>
                                       <div className="flex items-center gap-1">
                                         <button
                                           type="button"
-                                          onClick={() => updateRow(athlete.id, { cooperNavetteLevel: Math.max(1, (row.cooperNavetteLevel || 5) - 1) })}
+                                          onClick={() => updateRow(athlete.id, { cooperNavetteLevel: Math.max(0.5, Number(((row.cooperNavetteLevel || 5) - 0.1).toFixed(1))) })}
                                           className="w-6 h-6 rounded bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs flex items-center justify-center active:scale-95"
                                         >
                                           -
                                         </button>
                                         <input
                                           type="number"
-                                          min="1"
-                                          max="20"
-                                          value={row.cooperNavetteLevel}
-                                          onChange={(e) => updateRow(athlete.id, { cooperNavetteLevel: Math.max(1, Math.min(20, parseInt(e.target.value) || 1)) })}
-                                          className="w-12 bg-neutral-900 border border-neutral-700 py-1 rounded text-center font-mono font-bold text-white text-xs outline-none"
+                                          step="0.1"
+                                          min="0.5"
+                                          max="21"
+                                          value={row.cooperNavetteLevel === 0 ? '' : row.cooperNavetteLevel}
+                                          placeholder="2.1"
+                                          onChange={(e) => {
+                                            if (e.target.value === '') {
+                                              updateRow(athlete.id, { cooperNavetteLevel: 0 });
+                                              return;
+                                            }
+                                            const val = parseFloat(e.target.value);
+                                            if (!Number.isNaN(val)) {
+                                              updateRow(athlete.id, { cooperNavetteLevel: Math.max(0.5, Math.min(21, Math.round(val * 10) / 10)) });
+                                            }
+                                          }}
+                                          className="w-14 bg-neutral-900 border border-neutral-700 py-1 rounded text-center font-mono font-bold text-white text-xs outline-none"
                                         />
                                         <button
                                           type="button"
-                                          onClick={() => updateRow(athlete.id, { cooperNavetteLevel: Math.min(20, (row.cooperNavetteLevel || 5) + 1) })}
+                                          onClick={() => updateRow(athlete.id, { cooperNavetteLevel: Math.min(21, Number(((row.cooperNavetteLevel || 5) + 0.1).toFixed(1))) })}
                                           className="w-6 h-6 rounded bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs flex items-center justify-center active:scale-95"
                                         >
                                           +
@@ -1329,7 +1340,7 @@ export const BatchEvaluationGridView: React.FC<BatchEvaluationGridViewProps> = (
                                       </div>
                                     </div>
                                     <div className="text-[10px] text-purple-300 font-mono bg-purple-950/40 px-2 py-0.5 rounded border border-purple-800/40 text-center">
-                                      Test Navette · Palier {row.cooperNavetteLevel || 5} de 20
+                                      Test Navette · Nivel {row.cooperNavetteLevel || 5} de 20
                                     </div>
                                   </div>
                                 )}
@@ -1404,22 +1415,33 @@ export const BatchEvaluationGridView: React.FC<BatchEvaluationGridViewProps> = (
                                       <div className="flex items-center gap-1">
                                         <button
                                           type="button"
-                                          onClick={() => updateRow(athlete.id, { cooperNavetteLevel: Math.max(1, (row.cooperNavetteLevel || 5) - 1) })}
+                                          onClick={() => updateRow(athlete.id, { cooperNavetteLevel: Math.max(0.5, Number(((row.cooperNavetteLevel || 5) - 0.1).toFixed(1))) })}
                                           className="w-5 h-5 rounded bg-neutral-800 text-white font-bold text-xs flex items-center justify-center active:scale-95"
                                         >
                                           -
                                         </button>
                                         <input
                                           type="number"
-                                          min="1"
-                                          max="20"
-                                          value={row.cooperNavetteLevel}
-                                          onChange={(e) => updateRow(athlete.id, { cooperNavetteLevel: Math.max(1, Math.min(20, parseInt(e.target.value) || 1)) })}
-                                          className="w-10 bg-neutral-950 border border-purple-500/50 py-0.5 rounded text-center font-mono font-bold text-purple-300 text-xs outline-none"
+                                          step="0.1"
+                                          min="0.5"
+                                          max="21"
+                                          value={row.cooperNavetteLevel === 0 ? '' : row.cooperNavetteLevel}
+                                          placeholder="2.1"
+                                          onChange={(e) => {
+                                            if (e.target.value === '') {
+                                              updateRow(athlete.id, { cooperNavetteLevel: 0 });
+                                              return;
+                                            }
+                                            const val = parseFloat(e.target.value);
+                                            if (!Number.isNaN(val)) {
+                                              updateRow(athlete.id, { cooperNavetteLevel: Math.max(0.5, Math.min(21, Math.round(val * 10) / 10)) });
+                                            }
+                                          }}
+                                          className="w-12 bg-neutral-950 border border-purple-500/50 py-0.5 rounded text-center font-mono font-bold text-purple-300 text-xs outline-none"
                                         />
                                         <button
                                           type="button"
-                                          onClick={() => updateRow(athlete.id, { cooperNavetteLevel: Math.min(20, (row.cooperNavetteLevel || 5) + 1) })}
+                                          onClick={() => updateRow(athlete.id, { cooperNavetteLevel: Math.min(21, Number(((row.cooperNavetteLevel || 5) + 0.1).toFixed(1))) })}
                                           className="w-5 h-5 rounded bg-neutral-800 text-white font-bold text-xs flex items-center justify-center active:scale-95"
                                         >
                                           +
