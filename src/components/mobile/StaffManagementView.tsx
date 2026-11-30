@@ -366,6 +366,7 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
   const [quickCooperTrackType, setQuickCooperTrackType] = useState<'afuera' | 'adentro'>('afuera');
   const [quickCooperMetersPerLap, setQuickCooperMetersPerLap] = useState<number>(400);
   const [quickCooperLevel, setQuickCooperLevel] = useState<number>(3);
+  const [quickCooperDraft, setQuickCooperDraft] = useState<string | null>(null);
   const [quickCooperDistance, setQuickCooperDistance] = useState<number>(2000);
 
   // Full evaluation: Coach notes
@@ -1407,7 +1408,7 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
       const coopRec = aerobicSource?.cooperTest;
       setQuickCooperStatus(coopRec?.status || 'completed');
       setQuickCooperReason(coopRec?.statusReason || '');
-      setQuickCooperLevel(coopRec?.levelNumber || 3);
+      setQuickCooperLevel(coopRec?.navetteLevelNumber || coopRec?.levelNumber || 3);
       const isLaps = coopRec?.variant === 'laps' || (typeof coopRec?.lapsCount === 'number' && coopRec.lapsCount > 0) || coopRec?.notes?.includes('vueltas') || coopRec?.level?.toLowerCase().includes('cooper 2') || false;
       setQuickCooperMode(isLaps ? 'laps' : 'normal');
       if (isLaps) {
@@ -7173,23 +7174,44 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                           </div>
                         </div>
                       ) : (
-                        <div className="space-y-1.5">
+                        <div className="space-y-2">
                           <div className="flex items-center justify-between text-[11px]">
-                            <span className="text-neutral-400">Nivel de Cooper (1 al 20):</span>
+                            <span className="text-neutral-400">Course Navette / Nivel (ej. 2.1, 2.2):</span>
                             <span className="text-blue-400 font-mono font-bold">Nivel {quickCooperLevel} (~{quickCooperDistance}m)</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <input
                               type="range"
-                              min="1"
+                              min="0.5"
                               max="20"
+                              step="0.1"
                               value={quickCooperLevel}
                               onChange={(e) => {
-                                const lvl = parseInt(e.target.value);
+                                setQuickCooperDraft(null);
+                                const lvl = Math.round((parseFloat(e.target.value) || 1) * 10) / 10;
                                 setQuickCooperLevel(lvl);
-                                setQuickCooperDistance(1600 + lvl * 100);
+                                setQuickCooperDistance(Math.round(1600 + lvl * 100));
                               }}
                               className="w-full accent-blue-500 cursor-pointer"
+                            />
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={quickCooperDraft ?? String(quickCooperLevel)}
+                              onChange={(e) => {
+                                const text = e.target.value;
+                                setQuickCooperDraft(text);
+                                const raw = parseFloat(text.replace(',', '.'));
+                                if (!Number.isNaN(raw)) {
+                                  const lvl = Math.max(0.5, Math.min(21, Math.round(raw * 10) / 10));
+                                  setQuickCooperLevel(lvl);
+                                  setQuickCooperDistance(Math.round(1600 + lvl * 100));
+                                }
+                              }}
+                              onBlur={() => setQuickCooperDraft(null)}
+                              className="w-16 bg-neutral-900 border border-blue-500/60 rounded-lg px-1.5 py-1 text-xs text-blue-300 font-mono font-bold text-center outline-none"
+                              placeholder="2.1"
+                              title="Nivel o Palier con decimales (ej. 2.1)"
                             />
                             <input
                               type="number"

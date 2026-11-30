@@ -232,6 +232,7 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
   const [selectedCooperLevel, setSelectedCooperLevel] = useState<number>(5);
   const [optionalDistance, setOptionalDistance] = useState<number>(0);
   const [selectedNavetteLevel, setSelectedNavetteLevel] = useState<number>(5);
+  const [navetteInputDraft, setNavetteInputDraft] = useState<string | null>(null);
 
   // Test Cooper 1 (Normal por Niveles/Metros) vs Test Cooper 2 (Por Vueltas - Adentro o Afuera) vs Course Navette vs Ambos
   const [cooperVariant, setCooperVariant] = useState<CooperTestVariant>('standard');
@@ -3814,54 +3815,135 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                         </div>
                       </div>
                     ) : (
-                      /* TEST COOPER NORMAL: SELECTOR DE 20 NIVELES */
-                      <>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] text-neutral-400">Escala Oficial de Nivel (1 al 20):</span>
-                          <span className="text-[11px] text-blue-400 font-mono font-bold bg-blue-950/80 px-2 py-0.5 rounded border border-blue-800/60">
-                            Nivel {selectedCooperLevel} de 20
-                          </span>
-                        </div>
+                      <div className="space-y-3">
+                        {/* COURSE NAVETTE DECIMAL SELECTOR (ej. 2.1, 2.2, 5.5) */}
+                        {(cooperVariant === 'navette' || cooperVariant === 'both') && (
+                          <div className="p-3 rounded-2xl bg-purple-950/25 border border-purple-500/40 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold text-purple-300">
+                                🎽 Course Navette · Palier / Nivel (acepta decimales ej. 2.1, 2.2)
+                              </span>
+                              <span className="text-[11px] text-purple-200 font-mono font-bold bg-purple-950/90 px-2 py-0.5 rounded border border-purple-500/40 shrink-0">
+                                Nivel {selectedNavetteLevel}
+                              </span>
+                            </div>
 
-                        <div className="grid grid-cols-10 gap-1">
-                          {Array.from({ length: 20 }, (_, i) => i + 1).map((lvl) => {
-                            const isSelected = selectedCooperLevel === lvl;
-                            return (
+                            <div className="flex items-center gap-2">
                               <button
                                 type="button"
-                                key={lvl}
-                                onClick={() => setSelectedCooperLevel(lvl)}
-                                className={`py-1.5 rounded-lg border flex flex-col items-center justify-center transition-all ${
-                                  isSelected
-                                    ? 'bg-blue-600 border-blue-400 text-white font-bold shadow-md shadow-blue-500/30 scale-105'
-                                    : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white hover:border-neutral-700'
-                                }`}
-                                title={`Nivel ${lvl}`}
+                                onClick={() => {
+                                  setNavetteInputDraft(null);
+                                  setSelectedNavetteLevel(prev => Math.max(0.5, Number((prev - 0.1).toFixed(1))));
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-mono font-bold active:scale-95"
                               >
-                                <span className="text-xs font-bold">{lvl}</span>
+                                -0.1
                               </button>
-                            );
-                          })}
-                        </div>
-                      </>
-                    )}
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={navetteInputDraft ?? String(selectedNavetteLevel)}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  setNavetteInputDraft(raw);
+                                  const val = parseFloat(raw.replace(',', '.'));
+                                  if (!Number.isNaN(val)) {
+                                    setSelectedNavetteLevel(Math.max(0.5, Math.min(21, Math.round(val * 10) / 10)));
+                                  }
+                                }}
+                                onBlur={() => setNavetteInputDraft(null)}
+                                className="flex-1 bg-neutral-900 border border-purple-500/60 focus:border-purple-400 rounded-xl px-3 py-1.5 text-center font-mono font-extrabold text-purple-300 text-base outline-none"
+                                placeholder="Ej. 2.1"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNavetteInputDraft(null);
+                                  setSelectedNavetteLevel(prev => Math.min(21, Number((prev + 0.1).toFixed(1))));
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-mono font-bold active:scale-95"
+                              >
+                                +0.1
+                              </button>
+                            </div>
 
-                    <div className="text-[11px] text-neutral-300 bg-neutral-900/80 p-3 rounded-xl border border-neutral-800/80 space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <strong className="text-white">
-                          {COOPER_LEVELS_CATALOG[selectedCooperLevel]?.levelName || `Nivel ${selectedCooperLevel}`}
-                        </strong>
-                        <span className="text-emerald-400 font-mono font-semibold text-[10px]">
-                          {COOPER_LEVELS_CATALOG[selectedCooperLevel]?.referenceDistance}
-                        </span>
+                            <div className="grid grid-cols-10 gap-1">
+                              {Array.from({ length: 20 }, (_, i) => i + 1).map((lvl) => {
+                                const isSelected = Math.floor(selectedNavetteLevel) === lvl;
+                                return (
+                                  <button
+                                    type="button"
+                                    key={`nav-${lvl}`}
+                                    onClick={() => {
+                                      setNavetteInputDraft(null);
+                                      setSelectedNavetteLevel(lvl);
+                                    }}
+                                    className={`py-1 rounded-lg border text-[11px] font-bold transition-all ${
+                                      isSelected
+                                        ? 'bg-purple-600 border-purple-400 text-white shadow-sm'
+                                        : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white'
+                                    }`}
+                                  >
+                                    {lvl}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* TEST COOPER NORMAL: SELECTOR DE 20 NIVELES */}
+                        {(cooperVariant === 'standard' || cooperVariant === 'both') && (
+                          <>
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] text-neutral-400">Escala Oficial de Nivel Cooper (1 al 20):</span>
+                              <span className="text-[11px] text-blue-400 font-mono font-bold bg-blue-950/80 px-2 py-0.5 rounded border border-blue-800/60">
+                                Nivel {selectedCooperLevel} de 20
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-10 gap-1">
+                              {Array.from({ length: 20 }, (_, i) => i + 1).map((lvl) => {
+                                const isSelected = selectedCooperLevel === lvl;
+                                return (
+                                  <button
+                                    type="button"
+                                    key={lvl}
+                                    onClick={() => setSelectedCooperLevel(lvl)}
+                                    className={`py-1.5 rounded-lg border flex flex-col items-center justify-center transition-all ${
+                                      isSelected
+                                        ? 'bg-blue-600 border-blue-400 text-white font-bold shadow-md shadow-blue-500/30 scale-105'
+                                        : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white hover:border-neutral-700'
+                                    }`}
+                                    title={`Nivel ${lvl}`}
+                                  >
+                                    <span className="text-xs font-bold">{lvl}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {(() => {
+                              const info = getCooperLevelInfo(selectedCooperLevel);
+                              return (
+                                <div className="text-[11px] text-neutral-300 bg-neutral-900/80 p-3 rounded-xl border border-neutral-800/80 space-y-1">
+                                  <div className="flex items-center justify-between text-xs">
+                                    <strong className="text-white">{info.levelName}</strong>
+                                    <span className="text-emerald-400 font-mono font-semibold text-[10px]">
+                                      {info.referenceDistance}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-neutral-400 leading-snug">{info.description}</p>
+                                  <div className="text-[10px] text-blue-400 pt-0.5">
+                                    Pauta de entreno: {info.coachingRecommendation}
+                                  </div>
+                                </div>
+                              );
+                            })()}
+                          </>
+                        )}
                       </div>
-                      <p className="text-[11px] text-neutral-400 leading-snug">
-                        {COOPER_LEVELS_CATALOG[selectedCooperLevel]?.description}
-                      </p>
-                      <div className="text-[10px] text-blue-400 pt-0.5">
-                        Pauta de entreno: {COOPER_LEVELS_CATALOG[selectedCooperLevel]?.coachingRecommendation}
-                      </div>
-                    </div>
+                    )}
                   </>
                 ) : cooperStatus === 'na' ? (
                   <div className="p-3 bg-amber-950/40 border border-amber-600/40 rounded-xl space-y-2 text-xs">
@@ -4892,28 +4974,102 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                         </div>
                       </div>
                     ) : (
-                      <>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] text-neutral-400 font-mono">Nivel Cooper (1 al 20):</span>
-                          <span className="text-[10px] text-blue-400 font-mono font-bold">Nivel {selectedCooperLevel} de 20</span>
-                        </div>
-                        <div className="grid grid-cols-10 gap-1">
-                          {Array.from({ length: 20 }, (_, i) => i + 1).map((lvl) => (
-                            <button
-                              type="button"
-                              key={lvl}
-                              onClick={() => setSelectedCooperLevel(lvl)}
-                              className={`py-1.5 rounded-lg border text-center font-bold text-xs transition-all ${
-                                selectedCooperLevel === lvl
-                                  ? 'bg-blue-600 border-blue-400 text-white shadow-md'
-                                  : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white'
-                              }`}
-                            >
-                              {lvl}
-                            </button>
-                          ))}
-                        </div>
-                      </>
+                      <div className="space-y-2.5">
+                        {(cooperVariant === 'navette' || cooperVariant === 'both') && (
+                          <div className="p-2.5 rounded-xl bg-purple-950/25 border border-purple-500/40 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] text-purple-300 font-bold font-mono">
+                                Course Navette · Palier/Nivel (ej. 2.1, 2.2):
+                              </span>
+                              <span className="text-[10px] text-purple-200 font-mono font-bold">
+                                Nivel {selectedNavetteLevel}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNavetteInputDraft(null);
+                                  setSelectedNavetteLevel(prev => Math.max(0.5, Number((prev - 0.1).toFixed(1))));
+                                }}
+                                className="px-2 py-1 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-mono font-bold"
+                              >
+                                -0.1
+                              </button>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={navetteInputDraft ?? String(selectedNavetteLevel)}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  setNavetteInputDraft(raw);
+                                  const val = parseFloat(raw.replace(',', '.'));
+                                  if (!Number.isNaN(val)) {
+                                    setSelectedNavetteLevel(Math.max(0.5, Math.min(21, Math.round(val * 10) / 10)));
+                                  }
+                                }}
+                                onBlur={() => setNavetteInputDraft(null)}
+                                className="flex-1 bg-neutral-950 border border-purple-500/50 focus:border-purple-400 rounded-lg px-2.5 py-1 text-center font-mono font-bold text-purple-300 text-xs outline-none"
+                                placeholder="Ej. 2.1"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNavetteInputDraft(null);
+                                  setSelectedNavetteLevel(prev => Math.min(21, Number((prev + 0.1).toFixed(1))));
+                                }}
+                                className="px-2 py-1 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-mono font-bold"
+                              >
+                                +0.1
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-10 gap-1">
+                              {Array.from({ length: 20 }, (_, i) => i + 1).map((lvl) => (
+                                <button
+                                  type="button"
+                                  key={`edit-nav-${lvl}`}
+                                  onClick={() => {
+                                    setNavetteInputDraft(null);
+                                    setSelectedNavetteLevel(lvl);
+                                  }}
+                                  className={`py-1 rounded-lg border text-center font-bold text-[11px] transition-all ${
+                                    Math.floor(selectedNavetteLevel) === lvl
+                                      ? 'bg-purple-600 border-purple-400 text-white shadow-md'
+                                      : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white'
+                                  }`}
+                                >
+                                  {lvl}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {(cooperVariant === 'standard' || cooperVariant === 'both') && (
+                          <>
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] text-neutral-400 font-mono">Nivel Cooper (1 al 20):</span>
+                              <span className="text-[10px] text-blue-400 font-mono font-bold">Nivel {selectedCooperLevel} de 20</span>
+                            </div>
+                            <div className="grid grid-cols-10 gap-1">
+                              {Array.from({ length: 20 }, (_, i) => i + 1).map((lvl) => (
+                                <button
+                                  type="button"
+                                  key={lvl}
+                                  onClick={() => setSelectedCooperLevel(lvl)}
+                                  className={`py-1.5 rounded-lg border text-center font-bold text-xs transition-all ${
+                                    selectedCooperLevel === lvl
+                                      ? 'bg-blue-600 border-blue-400 text-white shadow-md'
+                                      : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white'
+                                  }`}
+                                >
+                                  {lvl}
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        )}
+                      </div>
                     )}
                   </div>
                 ) : (
