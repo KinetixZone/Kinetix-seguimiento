@@ -19,7 +19,9 @@ import {
   ShieldAlert,
   TrendingDown,
   Zap,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Clock,
+  Calculator
 } from 'lucide-react';
 
 interface AthleteDashboardProps {
@@ -35,7 +37,7 @@ interface AthleteDashboardProps {
 }
 
 import { calculateDaysUntilExpiry } from '../../utils/fitnessCalculations';
-import { formatRelativeEvalTime, resolveLatestStrengthPillars } from '../../utils/evaluationHelpers';
+import { formatRelativeEvalTime, resolveLatestStrengthPillars, getEffectiveStrength1RMKg } from '../../utils/evaluationHelpers';
 
 export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
   currentUser,
@@ -157,6 +159,114 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
 
   const currentMonthFormatted = new Date().toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
   const displayMonth = currentMonthFormatted.charAt(0).toUpperCase() + currentMonthFormatted.slice(1);
+
+  const daysSince = (dateStr?: string | null): number | null => {
+    if (!dateStr) return null;
+    const parsed = new Date(`${dateStr}T12:00:00`);
+    if (Number.isNaN(parsed.getTime())) return null;
+    return Math.max(0, Math.floor((Date.now() - parsed.getTime()) / (1000 * 60 * 60 * 24)));
+  };
+
+  // 1. Passive Consistency Reminder (0 Supabase cost)
+  const latestBodyDate = sortedBodyComps.length > 0 ? sortedBodyComps[sortedBodyComps.length - 1].recordedAt : null;
+  const daysSinceWeighIn = React.useMemo(() => daysSince(latestBodyDate), [latestBodyDate]);
+
+  // 2. Measurement Recency Semaphore (Tracks freshness ONLY — never contradicts Coach evaluation grades)
+  const trackingSemaphore = React.useMemo(() => {
+    const buildStatus = (label: string, dateStr?: string | null, tab: 'body' | 'tests' = 'tests') => {
+      const d = daysSince(dateStr);
+      if (d === null) {
+        return { label, days: null as number | null, state: 'pending' as const, note: 'Pendiente con tu Coach', pct: 18, tab };
+      }
+      if (d <= 35) {
+        return { label, days: d, state: 'fresh' as const, note: d === 0 ? 'Hoy' : `Hace ${d} días`, pct: 100, tab };
+      }
+      if (d <= 60) {
+        return { label, days: d, state: 'due' as const, note: `Hace ${d} días`, pct: 62, tab };
+      }
+      return { label, days: d, state: 'overdue' as const, note: `Hace ${d} días`, pct: 34, tab };
+    };
+    return [
+      buildStatus('Composición', latestBodyDate, 'body'),
+      buildStatus('Fuerza 1RM', latestStrengthDate, 'tests'),
+      buildStatus('Cardio / Cooper', latestAerobicEval?.evaluationDate || null, 'tests'),
+    ];
+  }, [latestBodyDate, latestStrengthDate, latestAerobicEval]);
+
+  // 3. Total Transformation (First record ever vs Latest)
+  const totalTransformation = React.useMemo(() => {
+    const hasBodyCompHistory = sortedBodyComps.length >= 2;
+    const firstBody = sortedBodyComps[0];
+    const lastBody = sortedBodyComps[sortedBodyComps.length - 1];
+
+    const bodyFatDelta = hasBodyCompHistory
+      ? Number((lastBody.bodyFatPercent - firstBody.bodyFatPercent).toFixed(1))
+      : null;
+    const firstMuscleKg = firstBody
+      ? (firstBody.muscleMassKg || Number(((firstBody.weightKg * firstBody.muscleMassPercent) / 100).toFixed(1)))
+      : 0;
+    const lastMuscleKg = lastBody
+      ? (lastBody.muscleMassKg || Number(((lastBody.weightKg * lastBody.muscleMassPercent) / 100).toFixed(1)))
+      : 0;
+    const muscleKgDelta = hasBodyCompHistory ? Number((lastMuscleKg - firstMuscleKg).toFixed(1)) : null;
+
+    // Strength delta comparing earliest valid appearance of each exercise vs latest resolved pillar
+    let strengthDeltaKg: number | null = null;
+    let strengthImprovedCount = 0;
+    if (sortedEvals.length >= 2 && resolvedStrengthPillars.length > 0) {
+      const earliestByExercise = new Map<string, { val: number; date: string }>();
+      sortedEvals.forEach(ev => {
+        (ev.strengthRecords || []).forEach(r => {
+          if (r.status === 'na' || r.status === 'np') return;
+          const v = getEffectiveStrength1RMKg(r);
+          if (v > 0 && !earliestByExercise.has(r.exerciseId)) {
+            earliestByExercise.set(r.exerciseId, { val: v, date: ev.evaluationDate });
+          }
+        });
+      });
+      let deltaSum = 0;
+      let compared = 0;
+      resolvedStrengthPillars.forEach(({ record, evaluationDate }) => {
+        const first = earliestByExercise.get(record.exerciseId);
+        const currentVal = getEffectiveStrength1RMKg(record);
+        if (first && currentVal > 0 && first.date !== evaluationDate) {
+          deltaSum += currentVal - first.val;
+          compared += 1;
+          if (currentVal > first.val) strengthImprovedCount += 1;
+        }
+      });
+      if (compared > 0) {
+        strengthDeltaKg = Number(deltaSum.toFixed(1));
+      }
+    }
+
+    const hasAny = hasBodyCompHistory || strengthDeltaKg !== null;
+    return {
+      hasAny,
+      sinceDate: firstBody?.recordedAt || sortedEvals[0]?.evaluationDate || '',
+      bodyFatDelta,
+      muscleKgDelta,
+      strengthDeltaKg,
+      strengthImprovedCount,
+    };
+  }, [sortedBodyComps, sortedEvals, resolvedStrengthPillars]);
+
+  // 4. Interactive WOD 1RM % Calculator (100% client-side)
+  const validWodExercises = React.useMemo(() => {
+    return resolvedStrengthPillars
+      .map(p => ({
+        exerciseId: p.record.exerciseId,
+        exerciseName: p.record.exerciseName,
+        oneRmKg: Number(getEffectiveStrength1RMKg(p.record).toFixed(1)),
+      }))
+      .filter(ex => ex.oneRmKg > 0);
+  }, [resolvedStrengthPillars]);
+
+  const [selectedWodExerciseId, setSelectedWodExerciseId] = React.useState<string>('');
+  const activeWodExercise = React.useMemo(() => {
+    if (validWodExercises.length === 0) return null;
+    return validWodExercises.find(e => e.exerciseId === selectedWodExerciseId) || validWodExercises[0];
+  }, [validWodExercises, selectedWodExerciseId]);
 
   return (
     <div className="space-y-4 pb-20 px-4 pt-2">
@@ -375,6 +485,45 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
           >
             Registrar
           </button>
+        </div>
+      )}
+
+      {/* Passive Consistency Reminder (0 Supabase write cost) */}
+      {daysSinceWeighIn !== null && (
+        <div
+          onClick={() => onNavigateTab('body')}
+          className={`p-3 rounded-2xl border flex items-center justify-between gap-2.5 cursor-pointer transition-all active:scale-[0.99] ${
+            daysSinceWeighIn >= 25
+              ? 'bg-amber-950/35 border-amber-500/35 hover:border-amber-400/60'
+              : 'bg-neutral-900/70 border-neutral-800 hover:border-blue-500/40'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
+              daysSinceWeighIn >= 25
+                ? 'bg-amber-500/15 border-amber-500/35 text-amber-400'
+                : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+            }`}>
+              <Clock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <span className="text-xs font-bold text-white block truncate">
+                {daysSinceWeighIn === 0
+                  ? '¡Pesaje registrado hoy!'
+                  : daysSinceWeighIn >= 25
+                  ? `Último pesaje hace ${daysSinceWeighIn} días — ¡toca revisarte esta semana!`
+                  : `Constancia al día · Último pesaje hace ${daysSinceWeighIn} ${daysSinceWeighIn === 1 ? 'día' : 'días'}`}
+              </span>
+              <span className="text-[10px] text-neutral-400 block truncate">
+                {daysSinceWeighIn >= 25
+                  ? 'Mantén tu control mensual Renpho sin perder el ritmo'
+                  : 'Registro mensual de bioimpedancia activo'}
+              </span>
+            </div>
+          </div>
+          <span className={`text-[10px] font-bold shrink-0 ${daysSinceWeighIn >= 25 ? 'text-amber-300' : 'text-blue-400'}`}>
+            {daysSinceWeighIn >= 25 ? 'Pesarme →' : 'Historial →'}
+          </span>
         </div>
       )}
 
@@ -843,6 +992,195 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
           <span>Ver todas las 5 pruebas de fuerza y resistencia</span>
           <ChevronRight className="w-3 h-3" />
         </button>
+      </div>
+
+      {/* WOD 1RM % Quick Calculator (kg & lb, 0 Supabase writes) */}
+      {validWodExercises.length > 0 && activeWodExercise && (
+        <div className="rounded-2xl bg-neutral-900/75 border border-neutral-800 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center shrink-0">
+                <Calculator className="w-3.5 h-3.5 text-cyan-400" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-xs font-bold text-white truncate">Calculadora Rápida % de 1RM (WOD)</h3>
+                <span className="text-[10px] text-neutral-400 block truncate">
+                  Referencia práctica · Confirma la carga del día con tu Coach
+                </span>
+              </div>
+            </div>
+            <span className="text-[11px] font-mono font-bold text-cyan-300 bg-cyan-950/70 border border-cyan-500/30 px-2 py-0.5 rounded-lg shrink-0">
+              100%: {activeWodExercise.oneRmKg} kg
+            </span>
+          </div>
+
+          {/* Exercise Selector Pills */}
+          <div className="flex flex-wrap gap-1.5">
+            {validWodExercises.map((ex) => {
+              const isSelected = ex.exerciseId === activeWodExercise.exerciseId;
+              return (
+                <button
+                  key={ex.exerciseId}
+                  type="button"
+                  onClick={() => setSelectedWodExerciseId(ex.exerciseId)}
+                  className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold transition-all border ${
+                    isSelected
+                      ? 'bg-cyan-600/25 border-cyan-400/60 text-cyan-200 shadow-sm'
+                      : 'bg-neutral-950/70 border-neutral-800 text-neutral-400 hover:text-white hover:border-neutral-700'
+                  }`}
+                >
+                  {ex.exerciseName}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 60% - 90% Grid with kg & lb */}
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            {[60, 70, 75, 80, 85, 90].map((pct) => {
+              const kgVal = Math.round((activeWodExercise.oneRmKg * pct) / 100);
+              const lbVal = Math.round(kgVal * 2.20462);
+              return (
+                <div
+                  key={pct}
+                  className="p-2 rounded-xl bg-neutral-950/85 border border-neutral-800/90 text-center space-y-0.5"
+                >
+                  <span className="text-[10px] font-mono font-bold text-cyan-400 block">{pct}%</span>
+                  <span className="text-sm font-extrabold font-mono text-white tabular-nums block">
+                    {kgVal} kg
+                  </span>
+                  <span className="text-[10px] font-mono text-neutral-400 block">
+                    {lbVal} lb
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Total Transformation Summary (Inicio vs Hoy) */}
+      {totalTransformation.hasAny && (
+        <div className="rounded-2xl bg-gradient-to-br from-neutral-900/95 via-neutral-900 to-blue-950/35 border border-blue-500/25 p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-white flex items-center gap-1.5">
+              <Award className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>Tu Transformación Total (Inicio vs. Hoy)</span>
+            </span>
+            {totalTransformation.sinceDate && (
+              <span className="text-[10px] font-mono text-neutral-400 shrink-0">
+                Desde {totalTransformation.sinceDate}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <div className="p-2.5 rounded-xl bg-neutral-950/75 border border-neutral-800 text-center">
+              <span className="text-[10px] text-neutral-400 block">Grasa Corp.</span>
+              <span className={`text-sm font-extrabold font-mono block mt-0.5 ${
+                totalTransformation.bodyFatDelta === null
+                  ? 'text-neutral-500'
+                  : totalTransformation.bodyFatDelta <= 0
+                  ? 'text-emerald-400'
+                  : 'text-amber-300'
+              }`}>
+                {totalTransformation.bodyFatDelta === null
+                  ? '--'
+                  : `${totalTransformation.bodyFatDelta > 0 ? '+' : ''}${totalTransformation.bodyFatDelta}%`}
+              </span>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-neutral-950/75 border border-neutral-800 text-center">
+              <span className="text-[10px] text-neutral-400 block">Músculo</span>
+              <span className={`text-sm font-extrabold font-mono block mt-0.5 ${
+                totalTransformation.muscleKgDelta === null
+                  ? 'text-neutral-500'
+                  : totalTransformation.muscleKgDelta >= 0
+                  ? 'text-emerald-400'
+                  : 'text-amber-300'
+              }`}>
+                {totalTransformation.muscleKgDelta === null
+                  ? '--'
+                  : `${totalTransformation.muscleKgDelta > 0 ? '+' : ''}${totalTransformation.muscleKgDelta} kg`}
+              </span>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-neutral-950/75 border border-neutral-800 text-center">
+              <span className="text-[10px] text-neutral-400 block">Fuerza 1RM</span>
+              <span className={`text-sm font-extrabold font-mono block mt-0.5 ${
+                totalTransformation.strengthDeltaKg === null
+                  ? 'text-neutral-500'
+                  : totalTransformation.strengthDeltaKg >= 0
+                  ? 'text-cyan-400'
+                  : 'text-amber-300'
+              }`}>
+                {totalTransformation.strengthDeltaKg === null
+                  ? '--'
+                  : `${totalTransformation.strengthDeltaKg > 0 ? '+' : ''}${totalTransformation.strengthDeltaKg} kg`}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Personal Tracking Semaphore (Recency only — Coach defines evaluations & levels) */}
+      <div className="rounded-2xl bg-neutral-900/60 border border-neutral-800 p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-neutral-200 flex items-center gap-1.5">
+            <Activity className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <span>Semáforo de Seguimiento Kinetix</span>
+          </span>
+          <span className="text-[9px] text-neutral-500 font-mono">Vigencia de mediciones</span>
+        </div>
+
+        <div className="space-y-2">
+          {trackingSemaphore.map((item) => {
+            const barColor =
+              item.state === 'fresh'
+                ? 'bg-emerald-500'
+                : item.state === 'due'
+                ? 'bg-amber-400'
+                : item.state === 'overdue'
+                ? 'bg-red-500'
+                : 'bg-neutral-700';
+            const textColor =
+              item.state === 'fresh'
+                ? 'text-emerald-400'
+                : item.state === 'due'
+                ? 'text-amber-300'
+                : item.state === 'overdue'
+                ? 'text-red-400'
+                : 'text-neutral-400';
+
+            return (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => onNavigateTab(item.tab)}
+                className="w-full text-left space-y-1 group"
+              >
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-neutral-300 font-medium group-hover:text-white transition-colors">
+                    {item.label}
+                  </span>
+                  <span className={`font-mono font-semibold ${textColor}`}>
+                    {item.state === 'fresh' ? 'Al día' : item.state === 'due' ? 'Próximo chequeo' : item.state === 'overdue' ? 'Requiere actualización' : 'Sin registro'} · {item.note}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-neutral-950 border border-neutral-800 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+                    style={{ width: `${item.pct}%` }}
+                  />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-[10px] text-neutral-500 pt-0.5">
+          Control visual de fechas únicamente: tu Coach determina tus marcas, niveles y fechas oficiales de valoración.
+        </p>
       </div>
 
       {/* Quick Action Button to Register Monthly Data */}
