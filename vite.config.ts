@@ -17,7 +17,7 @@ function isSafePublicSupabaseKey(key: string): boolean {
   return true;
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env };
   const urlKeys = [
     'VITE_SUPABASE_URL',
@@ -51,9 +51,11 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      VitePWA({
-        registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'push-sw.js'],
+      ...(command === 'build'
+        ? [
+            VitePWA({
+              registerType: 'autoUpdate',
+              includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'push-sw.js'],
         manifest: {
           id: '/',
           name: 'Kinetix Functional Zone · Progreso',
@@ -133,7 +135,9 @@ export default defineConfig(({ mode }) => {
           enabled: false,
           type: 'module',
         },
-      }),
+            }),
+          ]
+        : []),
     ],
     define: {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(publicUrl),
