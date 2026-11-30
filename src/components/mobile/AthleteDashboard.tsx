@@ -1003,9 +1003,9 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
                 <Calculator className="w-3.5 h-3.5 text-cyan-400" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-xs font-bold text-white truncate">Calculadora Rápida % de 1RM (WOD)</h3>
+                <h3 className="text-xs font-bold text-white truncate">Calculadora Rápida de % de 1RM (Entreno)</h3>
                 <span className="text-[10px] text-neutral-400 block truncate">
-                  Referencia práctica · Confirma la carga del día con tu Coach
+                  Referencia práctica · Confirma el peso de tu sesión con tu Coach
                 </span>
               </div>
             </div>
