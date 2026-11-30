@@ -14,7 +14,8 @@ import {
   COOPER_LEVELS_CATALOG, 
   calculateRelativeStrengthRatio,
   getStrengthTier,
-  kgToLbs
+  kgToLbs,
+  calculateNavetteMeters20m
 } from '../../utils/fitnessCalculations';
 import {
   formatRelativeEvalTime,
@@ -233,6 +234,8 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
   const [optionalDistance, setOptionalDistance] = useState<number>(0);
   const [selectedNavetteLevel, setSelectedNavetteLevel] = useState<number>(5);
   const [navetteInputDraft, setNavetteInputDraft] = useState<string | null>(null);
+  const [navetteDistanceMode, setNavetteDistanceMode] = useState<'auto' | 'manual'>('auto');
+  const [navetteDistanceMeters, setNavetteDistanceMeters] = useState<number>(() => calculateNavetteMeters20m(5));
 
   // Test Cooper 1 (Normal por Niveles/Metros) vs Test Cooper 2 (Por Vueltas - Adentro o Afuera) vs Course Navette vs Ambos
   const [cooperVariant, setCooperVariant] = useState<CooperTestVariant>('standard');
@@ -400,8 +403,15 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
       setCooperLapLocation(latest.cooperTest.lapLocation || 'outside');
       setCooperLapsCount(latest.cooperTest.lapsCount || 0);
       setCooperMetersPerLap(latest.cooperTest.metersPerLap || (latest.cooperTest.lapLocation === 'inside' ? 250 : 400));
-      setSelectedNavetteLevel(latest.cooperTest.navetteLevelNumber || (latest.cooperTest.variant === 'navette' ? latest.cooperTest.levelNumber : 5));
+      const loadedNavLvl = latest.cooperTest.navetteLevelNumber || (latest.cooperTest.variant === 'navette' ? latest.cooperTest.levelNumber : 5);
+      setSelectedNavetteLevel(loadedNavLvl);
       setNavetteInputDraft(null);
+      const loadedNavMode = latest.cooperTest.navetteDistanceMode || (latest.cooperTest.navetteDistanceMeters ? 'manual' : 'auto');
+      setNavetteDistanceMode(loadedNavMode);
+      const loadedNavDist =
+        latest.cooperTest.navetteDistanceMeters ??
+        (latest.cooperTest.variant === 'navette' && latest.cooperTest.distanceMeters ? latest.cooperTest.distanceMeters : calculateNavetteMeters20m(loadedNavLvl));
+      setNavetteDistanceMeters(loadedNavDist);
 
       // Endurance Test state
       const endStatus = latest.enduranceTest?.status || 
@@ -467,6 +477,8 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
       setCooperMetersPerLap(400);
       setSelectedNavetteLevel(5);
       setNavetteInputDraft(null);
+      setNavetteDistanceMode('auto');
+      setNavetteDistanceMeters(calculateNavetteMeters20m(5));
       setEnduranceStatus('completed');
       setEnduranceReason('');
       setEnduranceExerciseName('Evaluación de Resistencia Funcional');
@@ -533,13 +545,17 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
       ? (cooperVariant === 'laps' || cooperVariant === 'both' ? (optionalDistance > 0 ? optionalDistance : cooperLapsCount * cooperMetersPerLap) : optionalDistance)
       : 0;
 
+    const effectiveNavetteDist = isCooperDone && (cooperVariant === 'navette' || cooperVariant === 'both')
+      ? (navetteDistanceMode === 'auto' ? calculateNavetteMeters20m(selectedNavetteLevel) : navetteDistanceMeters)
+      : 0;
+
     let computedCooperLevelTitle = levelInfo.levelName;
     if (cooperVariant === 'laps') {
       computedCooperLevelTitle = `Cooper 2 (${cooperLapsCount} vueltas · ${effectiveCooperDistance}m)`;
     } else if (cooperVariant === 'navette') {
-      computedCooperLevelTitle = `Nivel ${selectedNavetteLevel} (Course Navette)`;
+      computedCooperLevelTitle = `Nivel ${selectedNavetteLevel} (Course Navette${effectiveNavetteDist > 0 ? ` · ${effectiveNavetteDist}m` : ''})`;
     } else if (cooperVariant === 'both') {
-      computedCooperLevelTitle = `Cooper 12m (${effectiveCooperDistance}m) + Navette Nivel ${selectedNavetteLevel}`;
+      computedCooperLevelTitle = `Cooper 12m (${effectiveCooperDistance}m) + Navette Nivel ${selectedNavetteLevel}${effectiveNavetteDist > 0 ? ` (${effectiveNavetteDist}m)` : ''}`;
     }
 
     const isStrengthOnly = evalSessionMode === 'strength_only';
@@ -562,9 +578,9 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
           levelNumber: isCooperDone ? (cooperVariant === 'navette' ? selectedNavetteLevel : selectedCooperLevel) : 0,
           description: isCooperDone 
             ? (cooperVariant === 'both'
-                ? `Ambos Tests Realizados: Cooper (${effectiveCooperDistance}m, Nivel ${selectedCooperLevel}) y Course Navette (Nivel ${selectedNavetteLevel} de 20).`
+                ? `Ambos Tests Realizados: Cooper (${effectiveCooperDistance}m, Nivel ${selectedCooperLevel}) y Course Navette (Nivel ${selectedNavetteLevel} · ${effectiveNavetteDist}m en pista fija de 20m).`
                 : cooperVariant === 'navette'
-                ? `Course Navette: Nivel ${selectedNavetteLevel} de 20 completado.`
+                ? `Course Navette: Nivel ${selectedNavetteLevel} (${effectiveNavetteDist}m acumulados ida y vuelta de 20m).`
                 : cooperVariant === 'laps'
                 ? `Test Cooper 2 (Por Vueltas): ${cooperLapsCount} vueltas ${cooperLapLocation === 'outside' ? 'afuera (circuito exterior)' : 'adentro (circuito box)'} (${cooperMetersPerLap}m c/u = ${effectiveCooperDistance.toLocaleString()}m).`
                 : levelInfo.description)
@@ -572,18 +588,18 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                 ? 'Prueba exenta por etapa formativa o edad (Niños / Adultos mayores).' 
                 : 'Prueba no presentada por enfermedad, lesión o prescripción médica.'),
           targetZoneRecommendation: isCooperDone ? levelInfo.coachingRecommendation : 'Acondicionamiento físico adaptado.',
-          distanceMeters: effectiveCooperDistance,
+          distanceMeters: cooperVariant === 'navette' ? effectiveNavetteDist : effectiveCooperDistance,
           estimatedVo2Max: isCooperDone ? Number((45.0 + (selectedCooperLevel * 0.9)).toFixed(1)) : 0,
           rating: isCooperDone ? (selectedCooperLevel >= 15 ? 'Superior' : selectedCooperLevel >= 10 ? 'Excelente' : selectedCooperLevel >= 6 ? 'Bueno' : 'Regular') : undefined,
           notes: cooperReason 
             ? `${cooperStatus.toUpperCase()}: ${cooperReason}` 
             : (isCooperDone 
                 ? (cooperVariant === 'both'
-                    ? `Ambos: Cooper ${effectiveCooperDistance}m (${cooperLapsCount > 0 ? `${cooperLapsCount}v ${cooperLapLocation === 'outside' ? 'afuera' : 'adentro'} ${cooperMetersPerLap}m/v` : '12 min'}) + Navette Nivel ${selectedNavetteLevel}`
+                    ? `Ambos: Cooper ${effectiveCooperDistance}m (${cooperLapsCount > 0 ? `${cooperLapsCount}v ${cooperLapLocation === 'outside' ? 'afuera' : 'adentro'} ${cooperMetersPerLap}m/v` : '12 min'}) + Navette Nivel ${selectedNavetteLevel} (${effectiveNavetteDist}m)`
                     : cooperVariant === 'laps'
                     ? `Test Cooper 2: ${cooperLapsCount} vueltas ${cooperLapLocation === 'outside' ? 'afuera' : 'adentro'} = ${effectiveCooperDistance}m`
                     : cooperVariant === 'navette'
-                    ? `Course Navette: Nivel ${selectedNavetteLevel} de 20`
+                    ? `Course Navette: Nivel ${selectedNavetteLevel} (${effectiveNavetteDist}m · 20m/tramo)`
                     : `Test Cooper (12 Min): ${optionalDistance}m (Nivel ${selectedCooperLevel})`)
                 : `Estado: ${cooperStatus.toUpperCase()}`),
           status: cooperStatus,
@@ -593,6 +609,8 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
           lapsCount: (cooperVariant === 'laps' || cooperVariant === 'both') ? cooperLapsCount : undefined,
           metersPerLap: (cooperVariant === 'laps' || cooperVariant === 'both') ? cooperMetersPerLap : undefined,
           navetteLevelNumber: (cooperVariant === 'navette' || cooperVariant === 'both') ? selectedNavetteLevel : undefined,
+          navetteDistanceMeters: (cooperVariant === 'navette' || cooperVariant === 'both') ? effectiveNavetteDist : undefined,
+          navetteDistanceMode: (cooperVariant === 'navette' || cooperVariant === 'both') ? navetteDistanceMode : undefined,
         };
 
     const enduranceTestObj: EnduranceTimeTestRecord = isStrengthOnly
@@ -2392,9 +2410,11 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
 
                       <div className="flex items-center justify-center">
                         <div className="inline-flex items-center gap-1.5 text-xs text-blue-300 bg-blue-500/10 px-3 py-1 rounded-full border border-blue-500/30">
-                          <span>{isNavette ? '🏃 Course Navette / Léger (20m)' : '🏃 Test Cooper Normal (12 min)'}</span>
-                          {latestAerobicEval.cooperTest.distanceMeters ? (
-                            <span className="text-neutral-400 font-mono">· {latestAerobicEval.cooperTest.distanceMeters}m</span>
+                          <span>{isNavette ? '🏃 Course Navette (20m ida/vuelta)' : '🏃 Test Cooper Normal (12 min)'}</span>
+                          {(isNavette ? (latestAerobicEval.cooperTest.navetteDistanceMeters || latestAerobicEval.cooperTest.distanceMeters) : latestAerobicEval.cooperTest.distanceMeters) ? (
+                            <span className="text-neutral-400 font-mono">
+                              · {isNavette ? (latestAerobicEval.cooperTest.navetteDistanceMeters || latestAerobicEval.cooperTest.distanceMeters) : latestAerobicEval.cooperTest.distanceMeters}m
+                            </span>
                           ) : null}
                         </div>
                       </div>
@@ -3861,7 +3881,11 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                                 type="button"
                                 onClick={() => {
                                   setNavetteInputDraft(null);
-                                  setSelectedNavetteLevel(prev => Math.max(0.5, Number((prev - 0.1).toFixed(1))));
+                                  const nextLvl = Math.max(0.5, Number((selectedNavetteLevel - 0.1).toFixed(1)));
+                                  setSelectedNavetteLevel(nextLvl);
+                                  if (navetteDistanceMode === 'auto') {
+                                    setNavetteDistanceMeters(calculateNavetteMeters20m(nextLvl));
+                                  }
                                 }}
                                 className="px-2.5 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-mono font-bold active:scale-95"
                               >
@@ -3879,7 +3903,11 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                                   if (raw === '') return;
                                   const val = parseFloat(raw.replace(',', '.'));
                                   if (!Number.isNaN(val)) {
-                                    setSelectedNavetteLevel(Math.max(0.5, Math.min(21, Math.round(val * 10) / 10)));
+                                    const nextLvl = Math.max(0.5, Math.min(21, Math.round(val * 10) / 10));
+                                    setSelectedNavetteLevel(nextLvl);
+                                    if (navetteDistanceMode === 'auto') {
+                                      setNavetteDistanceMeters(calculateNavetteMeters20m(nextLvl));
+                                    }
                                   }
                                 }}
                                 onBlur={() => setNavetteInputDraft(null)}
@@ -3890,12 +3918,79 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                                 type="button"
                                 onClick={() => {
                                   setNavetteInputDraft(null);
-                                  setSelectedNavetteLevel(prev => Math.min(21, Number((prev + 0.1).toFixed(1))));
+                                  const nextLvl = Math.min(21, Number((selectedNavetteLevel + 0.1).toFixed(1)));
+                                  setSelectedNavetteLevel(nextLvl);
+                                  if (navetteDistanceMode === 'auto') {
+                                    setNavetteDistanceMeters(calculateNavetteMeters20m(nextLvl));
+                                  }
                                 }}
                                 className="px-2.5 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-mono font-bold active:scale-95"
                               >
                                 +0.1
                               </button>
+                            </div>
+
+                            {/* Metros recorridos en Course Navette: Automático (20m ida/vuelta) o Manual */}
+                            <div className="p-2.5 rounded-xl bg-neutral-950/90 border border-purple-500/30 space-y-2">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="text-[10px] text-purple-200 font-semibold">
+                                  Metros en pista (20m fijos ida/vuelta):
+                                </span>
+                                <div className="flex items-center gap-1 bg-neutral-900 p-0.5 rounded-lg border border-neutral-800 text-[10px]">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setNavetteDistanceMode('auto');
+                                      setNavetteDistanceMeters(calculateNavetteMeters20m(selectedNavetteLevel));
+                                    }}
+                                    className={`px-2 py-0.5 rounded font-bold transition-all ${
+                                      navetteDistanceMode === 'auto' ? 'bg-purple-600 text-white' : 'text-neutral-400 hover:text-white'
+                                    }`}
+                                  >
+                                    ⚡ Auto (20m)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setNavetteDistanceMode('manual')}
+                                    className={`px-2 py-0.5 rounded font-bold transition-all ${
+                                      navetteDistanceMode === 'manual' ? 'bg-amber-600 text-white' : 'text-neutral-400 hover:text-white'
+                                    }`}
+                                  >
+                                    ✏️ Manual
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="20"
+                                  value={
+                                    navetteDistanceMode === 'auto'
+                                      ? calculateNavetteMeters20m(selectedNavetteLevel)
+                                      : navetteDistanceMeters === 0
+                                      ? ''
+                                      : navetteDistanceMeters
+                                  }
+                                  placeholder="320"
+                                  onChange={(e) => {
+                                    setNavetteDistanceMode('manual');
+                                    const raw = e.target.value;
+                                    if (raw === '') {
+                                      setNavetteDistanceMeters(0);
+                                      return;
+                                    }
+                                    setNavetteDistanceMeters(Math.max(0, Math.round(parseFloat(raw) || 0)));
+                                  }}
+                                  className="flex-1 bg-neutral-900 border border-purple-500/40 focus:border-purple-400 rounded-lg px-2.5 py-1 text-center font-mono font-bold text-white text-xs outline-none"
+                                />
+                                <span className="text-[11px] text-neutral-300 font-mono font-bold">metros</span>
+                              </div>
+                              <span className="text-[10px] text-neutral-400 block">
+                                {navetteDistanceMode === 'auto'
+                                  ? `Cálculo automático (20m entre líneas): Nivel ${selectedNavetteLevel} = ${calculateNavetteMeters20m(selectedNavetteLevel)}m (${Math.round(calculateNavetteMeters20m(selectedNavetteLevel) / 20)} tramos).`
+                                  : 'Modo manual activo: escribe los metros exactos (ej. 320 para 2.1).'}
+                              </span>
                             </div>
 
                             <div className="grid grid-cols-10 gap-1">
@@ -3908,6 +4003,9 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                                     onClick={() => {
                                       setNavetteInputDraft(null);
                                       setSelectedNavetteLevel(lvl);
+                                      if (navetteDistanceMode === 'auto') {
+                                        setNavetteDistanceMeters(calculateNavetteMeters20m(lvl));
+                                      }
                                     }}
                                     className={`py-1 rounded-lg border text-[11px] font-bold transition-all ${
                                       isSelected
@@ -5090,7 +5188,11 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                                 type="button"
                                 onClick={() => {
                                   setNavetteInputDraft(null);
-                                  setSelectedNavetteLevel(prev => Math.max(0.5, Number((prev - 0.1).toFixed(1))));
+                                  const nextLvl = Math.max(0.5, Number((selectedNavetteLevel - 0.1).toFixed(1)));
+                                  setSelectedNavetteLevel(nextLvl);
+                                  if (navetteDistanceMode === 'auto') {
+                                    setNavetteDistanceMeters(calculateNavetteMeters20m(nextLvl));
+                                  }
                                 }}
                                 className="px-2 py-1 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-mono font-bold"
                               >
@@ -5108,7 +5210,11 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                                   if (raw === '') return;
                                   const val = parseFloat(raw.replace(',', '.'));
                                   if (!Number.isNaN(val)) {
-                                    setSelectedNavetteLevel(Math.max(0.5, Math.min(21, Math.round(val * 10) / 10)));
+                                    const nextLvl = Math.max(0.5, Math.min(21, Math.round(val * 10) / 10));
+                                    setSelectedNavetteLevel(nextLvl);
+                                    if (navetteDistanceMode === 'auto') {
+                                      setNavetteDistanceMeters(calculateNavetteMeters20m(nextLvl));
+                                    }
                                   }
                                 }}
                                 onBlur={() => setNavetteInputDraft(null)}
@@ -5119,12 +5225,66 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                                 type="button"
                                 onClick={() => {
                                   setNavetteInputDraft(null);
-                                  setSelectedNavetteLevel(prev => Math.min(21, Number((prev + 0.1).toFixed(1))));
+                                  const nextLvl = Math.min(21, Number((selectedNavetteLevel + 0.1).toFixed(1)));
+                                  setSelectedNavetteLevel(nextLvl);
+                                  if (navetteDistanceMode === 'auto') {
+                                    setNavetteDistanceMeters(calculateNavetteMeters20m(nextLvl));
+                                  }
                                 }}
                                 className="px-2 py-1 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-mono font-bold"
                               >
                                 +0.1
                               </button>
+                            </div>
+                            <div className="p-2 rounded-lg bg-neutral-950/90 border border-purple-500/30 space-y-1.5">
+                              <div className="flex items-center justify-between gap-1 flex-wrap">
+                                <span className="text-[10px] text-purple-200 font-semibold">Metros (20m ida/vuelta):</span>
+                                <div className="flex items-center gap-1 bg-neutral-900 p-0.5 rounded border border-neutral-800 text-[10px]">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setNavetteDistanceMode('auto');
+                                      setNavetteDistanceMeters(calculateNavetteMeters20m(selectedNavetteLevel));
+                                    }}
+                                    className={`px-1.5 py-0.5 rounded font-bold ${navetteDistanceMode === 'auto' ? 'bg-purple-600 text-white' : 'text-neutral-400'}`}
+                                  >
+                                    Auto (20m)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setNavetteDistanceMode('manual')}
+                                    className={`px-1.5 py-0.5 rounded font-bold ${navetteDistanceMode === 'manual' ? 'bg-amber-600 text-white' : 'text-neutral-400'}`}
+                                  >
+                                    Manual
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="20"
+                                  value={
+                                    navetteDistanceMode === 'auto'
+                                      ? calculateNavetteMeters20m(selectedNavetteLevel)
+                                      : navetteDistanceMeters === 0
+                                      ? ''
+                                      : navetteDistanceMeters
+                                  }
+                                  placeholder="320"
+                                  onChange={(e) => {
+                                    setNavetteDistanceMode('manual');
+                                    const raw = e.target.value;
+                                    if (raw === '') {
+                                      setNavetteDistanceMeters(0);
+                                      return;
+                                    }
+                                    setNavetteDistanceMeters(Math.max(0, Math.round(parseFloat(raw) || 0)));
+                                  }}
+                                  className="flex-1 bg-neutral-900 border border-purple-500/40 rounded-lg px-2 py-1 text-center font-mono font-bold text-white text-xs outline-none"
+                                />
+                                <span className="text-[10px] text-neutral-400 font-mono">m</span>
+                              </div>
                             </div>
                             <div className="grid grid-cols-10 gap-1">
                               {Array.from({ length: 20 }, (_, i) => i + 1).map((lvl) => (
@@ -5134,6 +5294,9 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                                   onClick={() => {
                                     setNavetteInputDraft(null);
                                     setSelectedNavetteLevel(lvl);
+                                    if (navetteDistanceMode === 'auto') {
+                                      setNavetteDistanceMeters(calculateNavetteMeters20m(lvl));
+                                    }
                                   }}
                                   className={`py-1 rounded-lg border text-center font-bold text-[11px] transition-all ${
                                     Math.floor(selectedNavetteLevel) === lvl
@@ -5784,11 +5947,15 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                       ? (isLapsType ? (optionalDistance > 0 ? optionalDistance : cooperLapsCount * cooperMetersPerLap) : optionalDistance)
                       : 0;
 
+                    const effectiveNavetteDist = isCooperDone && (isNavette || isBoth)
+                      ? (navetteDistanceMode === 'auto' ? calculateNavetteMeters20m(selectedNavetteLevel) : navetteDistanceMeters)
+                      : 0;
+
                     let editCooperLevel = levelInfo.levelName;
                     if (isBoth) {
-                      editCooperLevel = `Cooper 12m (${effectiveCooperDist}m) + Navette Nivel ${selectedNavetteLevel}`;
+                      editCooperLevel = `Cooper 12m (${effectiveCooperDist}m) + Navette Nivel ${selectedNavetteLevel}${effectiveNavetteDist > 0 ? ` (${effectiveNavetteDist}m)` : ''}`;
                     } else if (isNavette) {
-                      editCooperLevel = `Nivel ${selectedNavetteLevel} (Course Navette)`;
+                      editCooperLevel = `Nivel ${selectedNavetteLevel} (Course Navette${effectiveNavetteDist > 0 ? ` · ${effectiveNavetteDist}m` : ''})`;
                     } else if (isCooper2) {
                       editCooperLevel = `Cooper 2 (${cooperLapsCount} vueltas)`;
                     }
@@ -5820,16 +5987,18 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                             lapsCount: isLapsType ? cooperLapsCount : undefined,
                             metersPerLap: isLapsType ? cooperMetersPerLap : undefined,
                             navetteLevelNumber: (isNavette || isBoth) ? selectedNavetteLevel : undefined,
-                            distanceMeters: effectiveCooperDist,
+                            navetteDistanceMeters: (isNavette || isBoth) ? effectiveNavetteDist : undefined,
+                            navetteDistanceMode: (isNavette || isBoth) ? navetteDistanceMode : undefined,
+                            distanceMeters: isNavette ? effectiveNavetteDist : effectiveCooperDist,
                             level: isCooperDone 
                               ? editCooperLevel 
                               : (cooperStatus === 'na' ? 'NA (No Aplica)' : 'NP (No Presentada)'),
                             levelNumber: isCooperDone ? (isNavette ? selectedNavetteLevel : selectedCooperLevel) : 0,
                             description: isCooperDone 
                               ? (isBoth
-                                  ? `Ambos Tests: Cooper (${effectiveCooperDist}m) y Course Navette Nivel ${selectedNavetteLevel}.`
+                                  ? `Ambos Tests: Cooper (${effectiveCooperDist}m) y Course Navette Nivel ${selectedNavetteLevel} (${effectiveNavetteDist}m en pista fija de 20m).`
                                   : isNavette
-                                  ? `Course Navette: Nivel ${selectedNavetteLevel} completado.`
+                                  ? `Course Navette: Nivel ${selectedNavetteLevel} (${effectiveNavetteDist}m acumulados ida y vuelta de 20m).`
                                   : isCooper2 
                                   ? `Test Cooper 2 (Por Vueltas): ${cooperLapsCount} vueltas ${cooperLapLocation === 'outside' ? 'afuera' : 'adentro'} (~${effectiveCooperDist}m).`
                                   : levelInfo.description) 
@@ -5839,11 +6008,11 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                               : 'Acondicionamiento físico adaptado.',
                             notes: isCooperDone 
                               ? (isBoth
-                                  ? `Ambos: Cooper ${effectiveCooperDist}m + Navette Nivel ${selectedNavetteLevel}`
+                                  ? `Ambos: Cooper ${effectiveCooperDist}m + Navette Nivel ${selectedNavetteLevel} (${effectiveNavetteDist}m)`
                                   : isCooper2
                                   ? `Cooper 2: ${cooperLapsCount} vueltas (~${effectiveCooperDist}m, ${cooperLapLocation === 'outside' ? 'Afuera' : 'Adentro'})`
                                   : isNavette
-                                  ? `Navette Nivel ${selectedNavetteLevel}`
+                                  ? `Navette Nivel ${selectedNavetteLevel} (${effectiveNavetteDist}m · 20m/tramo)`
                                   : `Cooper 12m: ${effectiveCooperDist}m`)
                               : undefined,
                           },

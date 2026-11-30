@@ -8,7 +8,7 @@ import {
   CooperTestRecord,
   EnduranceTimeTestRecord
 } from '../../types';
-import { COOPER_LEVELS_CATALOG } from '../../utils/fitnessCalculations';
+import { COOPER_LEVELS_CATALOG, calculateNavetteMeters20m } from '../../utils/fitnessCalculations';
 import { isAerobicOmittedEval } from '../../utils/evaluationHelpers';
 import { UserAvatar } from '../common/UserAvatar';
 import { 
@@ -64,6 +64,8 @@ interface AthleteRowState {
   cooperTrack: 'afuera' | 'adentro' | 'personalizado';
   cooperMetersPerLap: number;
   cooperNavetteLevel: number;
+  cooperNavetteMode: 'auto' | 'manual';
+  cooperNavetteMeters: number;
   cooperReason: string;
   // Resistencia
   enduranceStatus: EvaluationStatus;
@@ -217,6 +219,8 @@ export const BatchEvaluationGridView: React.FC<BatchEvaluationGridViewProps> = (
             cooperTrack: coop?.lapLocation === 'inside' ? 'adentro' : coop?.lapLocation === 'outside' ? 'afuera' : 'personalizado',
             cooperMetersPerLap: coop?.metersPerLap || (coop?.lapLocation === 'inside' ? 250 : 400),
             cooperNavetteLevel: coop?.navetteLevelNumber || coop?.levelNumber || 5,
+            cooperNavetteMode: coop?.navetteDistanceMode || (coop?.navetteDistanceMeters ? 'manual' : 'auto'),
+            cooperNavetteMeters: coop?.navetteDistanceMeters ?? (isNavette && coop?.distanceMeters ? coop.distanceMeters : calculateNavetteMeters20m(coop?.navetteLevelNumber || coop?.levelNumber || 5)),
             cooperReason: coop?.statusReason || '',
             enduranceStatus: end?.status || 'completed',
             enduranceMinutes: Math.floor(totalSec / 60),
@@ -261,6 +265,8 @@ export const BatchEvaluationGridView: React.FC<BatchEvaluationGridViewProps> = (
             cooperTrack: 'afuera',
             cooperMetersPerLap: 400,
             cooperNavetteLevel: 5,
+            cooperNavetteMode: 'auto',
+            cooperNavetteMeters: calculateNavetteMeters20m(5),
             cooperReason: '',
             enduranceStatus: 'completed',
             enduranceMinutes: 0,
@@ -405,12 +411,13 @@ export const BatchEvaluationGridView: React.FC<BatchEvaluationGridViewProps> = (
     if (row.cooperVariant === 'navette') {
       const lvl = Math.max(0.5, Math.min(21, Math.round((row.cooperNavetteLevel || 5) * 10) / 10));
       const catalog = COOPER_LEVELS_CATALOG[Math.floor(lvl)] || COOPER_LEVELS_CATALOG[5];
+      const navDist = row.cooperNavetteMode === 'manual' ? row.cooperNavetteMeters : calculateNavetteMeters20m(lvl);
       return {
-        level: `Nivel ${lvl} (Course Navette)`,
+        level: `Nivel ${lvl} (Course Navette · ${navDist}m)`,
         levelNumber: lvl,
-        description: `Rendimiento aeróbico en Course Navette: ${catalog.description}`,
+        description: `Rendimiento aeróbico en Course Navette (${navDist}m en pista fija de 20m): ${catalog.description}`,
         targetZoneRecommendation: catalog.coachingRecommendation,
-        distanceMeters: lvl * 140,
+        distanceMeters: navDist,
         estimatedVo2Max: Number((lvl * 3.5 + 20).toFixed(1)),
         rating: undefined,
       };
@@ -501,12 +508,16 @@ export const BatchEvaluationGridView: React.FC<BatchEvaluationGridViewProps> = (
       lapsCount: isLapsType ? row.cooperLaps : undefined,
       metersPerLap: isLapsType ? row.cooperMetersPerLap : undefined,
       navetteLevelNumber: (row.cooperVariant === 'navette' || row.cooperVariant === 'both') ? row.cooperNavetteLevel : undefined,
+      navetteDistanceMeters: (row.cooperVariant === 'navette' || row.cooperVariant === 'both')
+        ? (row.cooperNavetteMode === 'manual' ? row.cooperNavetteMeters : calculateNavetteMeters20m(row.cooperNavetteLevel || 5))
+        : undefined,
+      navetteDistanceMode: (row.cooperVariant === 'navette' || row.cooperVariant === 'both') ? row.cooperNavetteMode : undefined,
       notes: row.cooperVariant === 'both'
-        ? `Ambos Tests: Cooper ${coopDetails.distanceMeters}m (${row.cooperLaps ? `${row.cooperLaps}v en circuito ${row.cooperTrack} a ${row.cooperMetersPerLap}m/v` : '12 min'}) y Course Navette Nivel ${row.cooperNavetteLevel}.`
+        ? `Ambos Tests: Cooper ${coopDetails.distanceMeters}m (${row.cooperLaps ? `${row.cooperLaps}v en circuito ${row.cooperTrack} a ${row.cooperMetersPerLap}m/v` : '12 min'}) y Course Navette Nivel ${row.cooperNavetteLevel} (${row.cooperNavetteMode === 'manual' ? row.cooperNavetteMeters : calculateNavetteMeters20m(row.cooperNavetteLevel || 5)}m).`
         : row.cooperVariant === 'laps' 
         ? `Cooper 2 por Vueltas: ${row.cooperLaps} vueltas en circuito ${row.cooperTrack} (${row.cooperMetersPerLap}m/v = ${coopDetails.distanceMeters}m).`
         : row.cooperVariant === 'navette'
-        ? `Course Navette: Nivel ${row.cooperNavetteLevel} completado.`
+        ? `Course Navette: Nivel ${row.cooperNavetteLevel} (${coopDetails.distanceMeters}m · 20m/tramo).`
         : undefined,
     };
 
@@ -1306,7 +1317,13 @@ export const BatchEvaluationGridView: React.FC<BatchEvaluationGridViewProps> = (
                                       <div className="flex items-center gap-1">
                                         <button
                                           type="button"
-                                          onClick={() => updateRow(athlete.id, { cooperNavetteLevel: Math.max(0.5, Number(((row.cooperNavetteLevel || 5) - 0.1).toFixed(1))) })}
+                                          onClick={() => {
+                                            const nextLvl = Math.max(0.5, Number(((row.cooperNavetteLevel || 5) - 0.1).toFixed(1)));
+                                            updateRow(athlete.id, {
+                                              cooperNavetteLevel: nextLvl,
+                                              ...(row.cooperNavetteMode === 'auto' ? { cooperNavetteMeters: calculateNavetteMeters20m(nextLvl) } : {}),
+                                            });
+                                          }}
                                           className="w-6 h-6 rounded bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs flex items-center justify-center active:scale-95"
                                         >
                                           -
@@ -1325,22 +1342,68 @@ export const BatchEvaluationGridView: React.FC<BatchEvaluationGridViewProps> = (
                                             }
                                             const val = parseFloat(e.target.value);
                                             if (!Number.isNaN(val)) {
-                                              updateRow(athlete.id, { cooperNavetteLevel: Math.max(0.5, Math.min(21, Math.round(val * 10) / 10)) });
+                                              const nextLvl = Math.max(0.5, Math.min(21, Math.round(val * 10) / 10));
+                                              updateRow(athlete.id, {
+                                                cooperNavetteLevel: nextLvl,
+                                                ...(row.cooperNavetteMode === 'auto' ? { cooperNavetteMeters: calculateNavetteMeters20m(nextLvl) } : {}),
+                                              });
                                             }
                                           }}
                                           className="w-14 bg-neutral-900 border border-neutral-700 py-1 rounded text-center font-mono font-bold text-white text-xs outline-none"
                                         />
                                         <button
                                           type="button"
-                                          onClick={() => updateRow(athlete.id, { cooperNavetteLevel: Math.min(21, Number(((row.cooperNavetteLevel || 5) + 0.1).toFixed(1))) })}
+                                          onClick={() => {
+                                            const nextLvl = Math.min(21, Number(((row.cooperNavetteLevel || 5) + 0.1).toFixed(1)));
+                                            updateRow(athlete.id, {
+                                              cooperNavetteLevel: nextLvl,
+                                              ...(row.cooperNavetteMode === 'auto' ? { cooperNavetteMeters: calculateNavetteMeters20m(nextLvl) } : {}),
+                                            });
+                                          }}
                                           className="w-6 h-6 rounded bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs flex items-center justify-center active:scale-95"
                                         >
                                           +
                                         </button>
                                       </div>
                                     </div>
+                                    <div className="flex items-center justify-between gap-1 text-[10px]">
+                                      <div className="flex items-center gap-0.5 bg-neutral-900 p-0.5 rounded border border-neutral-800">
+                                        <button
+                                          type="button"
+                                          onClick={() => updateRow(athlete.id, {
+                                            cooperNavetteMode: 'auto',
+                                            cooperNavetteMeters: calculateNavetteMeters20m(row.cooperNavetteLevel || 5),
+                                          })}
+                                          className={`px-1.5 py-0.5 rounded font-bold ${row.cooperNavetteMode === 'auto' ? 'bg-purple-600 text-white' : 'text-neutral-400'}`}
+                                        >
+                                          Auto 20m
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => updateRow(athlete.id, { cooperNavetteMode: 'manual' })}
+                                          className={`px-1.5 py-0.5 rounded font-bold ${row.cooperNavetteMode === 'manual' ? 'bg-amber-600 text-white' : 'text-neutral-400'}`}
+                                        >
+                                          Manual
+                                        </button>
+                                      </div>
+                                      <div className="flex items-center gap-1">
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          step="20"
+                                          value={row.cooperNavetteMode === 'auto' ? calculateNavetteMeters20m(row.cooperNavetteLevel || 5) : (row.cooperNavetteMeters === 0 ? '' : row.cooperNavetteMeters)}
+                                          placeholder="320"
+                                          onChange={(e) => {
+                                            const val = e.target.value === '' ? 0 : Math.max(0, Math.round(parseFloat(e.target.value) || 0));
+                                            updateRow(athlete.id, { cooperNavetteMode: 'manual', cooperNavetteMeters: val });
+                                          }}
+                                          className="w-16 bg-neutral-900 border border-purple-500/40 rounded px-1.5 py-0.5 text-center font-mono font-bold text-purple-200 text-[11px] outline-none"
+                                        />
+                                        <span className="text-neutral-400 font-mono">m</span>
+                                      </div>
+                                    </div>
                                     <div className="text-[10px] text-purple-300 font-mono bg-purple-950/40 px-2 py-0.5 rounded border border-purple-800/40 text-center">
-                                      Test Navette · Nivel {row.cooperNavetteLevel || 5} de 20
+                                      Test Navette · Nivel {row.cooperNavetteLevel || 5} · {row.cooperNavetteMode === 'manual' ? row.cooperNavetteMeters : calculateNavetteMeters20m(row.cooperNavetteLevel || 5)}m
                                     </div>
                                   </div>
                                 )}

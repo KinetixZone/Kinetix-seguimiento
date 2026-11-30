@@ -101,7 +101,9 @@ export interface CooperTestRecord {
   lapLocation?: CooperLapLocation; // 'outside' (Afuera) o 'inside' (Adentro)
   lapsCount?: number; // Número de vueltas completadas
   metersPerLap?: number; // Metros que mide cada vuelta (ej. 400m afuera o 250m adentro)
-  navetteLevelNumber?: number; // Nivel de Course Navette (1 al 20) si se hizo Navette o Ambos
+  navetteLevelNumber?: number; // Nivel de Course Navette (ej. 2.1, 2.2) si se hizo Navette o Ambos
+  navetteDistanceMeters?: number; // Metros recorridos en Course Navette (automático 20m o manual)
+  navetteDistanceMode?: 'auto' | 'manual';
   sessionOmitted?: boolean; // True cuando la jornada fue Solo Fuerza 1RM
 }
 

@@ -198,6 +198,26 @@ export function getCooperLevelInfo(levelNumber: number): CooperLevelDetail {
   return COOPER_LEVELS_CATALOG[num] || COOPER_LEVELS_CATALOG[10];
 }
 
+// Fixed 20m shuttle distance between lines in Course Navette (Luc Leger):
+// Stage 1 = 7x20m (140m), Stage 2 = 8x20m (160m -> 300m), e.g. 2.1 = 300 + 20 = 320m
+const NAVETTE_SHUTTLES_PER_STAGE = [7, 8, 8, 9, 9, 10, 10, 11, 11, 11, 12, 12, 13, 13, 13, 14, 14, 15, 15, 16];
+
+export function calculateNavetteMeters20m(level: number): number {
+  if (!level || level <= 0) return 0;
+  const clamped = Math.max(0.1, Math.min(21, Math.round(level * 10) / 10));
+  const whole = Math.floor(clamped);
+  const sub = Math.round((clamped - whole) * 10);
+  let shuttles = 0;
+  for (let i = 0; i < Math.min(whole, NAVETTE_SHUTTLES_PER_STAGE.length); i++) {
+    shuttles += NAVETTE_SHUTTLES_PER_STAGE[i];
+  }
+  if (whole > NAVETTE_SHUTTLES_PER_STAGE.length) {
+    shuttles += (whole - NAVETTE_SHUTTLES_PER_STAGE.length) * 16;
+  }
+  shuttles += sub;
+  return shuttles * 20;
+}
+
 /**
  * Calculates Relative Strength Ratio (Weight Lifted / Body Weight)
  */

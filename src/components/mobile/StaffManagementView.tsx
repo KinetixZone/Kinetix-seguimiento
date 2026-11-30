@@ -17,7 +17,7 @@ import { ExcelExportModal } from '../common/ExcelExportModal';
 import { AnnualArchiveModal } from '../common/AnnualArchiveModal';
 import { UserAvatar } from '../common/UserAvatar';
 import { BatchEvaluationGridView } from './BatchEvaluationGridView';
-import { calculate1RM } from '../../utils/fitnessCalculations';
+import { calculate1RM, calculateNavetteMeters20m } from '../../utils/fitnessCalculations';
 import {
   getLocalTodayDateStr,
   isAerobicOmittedEval,
@@ -367,7 +367,8 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
   const [quickCooperMetersPerLap, setQuickCooperMetersPerLap] = useState<number>(400);
   const [quickCooperLevel, setQuickCooperLevel] = useState<number>(3);
   const [quickCooperDraft, setQuickCooperDraft] = useState<string | null>(null);
-  const [quickCooperDistance, setQuickCooperDistance] = useState<number>(2000);
+  const [quickNavetteMode, setQuickNavetteMode] = useState<'auto' | 'manual'>('auto');
+  const [quickCooperDistance, setQuickCooperDistance] = useState<number>(() => calculateNavetteMeters20m(3));
 
   // Full evaluation: Coach notes
   const [quickCoachNotes, setQuickCoachNotes] = useState<string>('');
@@ -7175,9 +7176,30 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                         </div>
                       ) : (
                         <div className="space-y-2">
-                          <div className="flex items-center justify-between text-[11px]">
+                          <div className="flex items-center justify-between text-[11px] gap-2 flex-wrap">
                             <span className="text-neutral-400">Course Navette / Nivel (ej. 2.1, 2.2):</span>
-                            <span className="text-blue-400 font-mono font-bold">Nivel {quickCooperLevel} (~{quickCooperDistance}m)</span>
+                            <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-0.5 bg-neutral-900 p-0.5 rounded border border-neutral-800 text-[10px]">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setQuickNavetteMode('auto');
+                                    setQuickCooperDistance(calculateNavetteMeters20m(quickCooperLevel));
+                                  }}
+                                  className={`px-1.5 py-0.5 rounded font-bold ${quickNavetteMode === 'auto' ? 'bg-blue-600 text-white' : 'text-neutral-400'}`}
+                                >
+                                  Auto 20m
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setQuickNavetteMode('manual')}
+                                  className={`px-1.5 py-0.5 rounded font-bold ${quickNavetteMode === 'manual' ? 'bg-amber-600 text-white' : 'text-neutral-400'}`}
+                                >
+                                  Manual
+                                </button>
+                              </div>
+                              <span className="text-blue-400 font-mono font-bold">Nivel {quickCooperLevel} ({quickCooperDistance}m)</span>
+                            </div>
                           </div>
                           <div className="flex items-center gap-2">
                             <input
@@ -7190,7 +7212,9 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                                 setQuickCooperDraft(null);
                                 const lvl = Math.round((parseFloat(e.target.value) || 1) * 10) / 10;
                                 setQuickCooperLevel(lvl);
-                                setQuickCooperDistance(Math.round(1600 + lvl * 100));
+                                if (quickNavetteMode === 'auto') {
+                                  setQuickCooperDistance(calculateNavetteMeters20m(lvl));
+                                }
                               }}
                               className="w-full accent-blue-500 cursor-pointer"
                             />
@@ -7208,7 +7232,9 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                                 if (!Number.isNaN(raw)) {
                                   const lvl = Math.max(0.5, Math.min(21, Math.round(raw * 10) / 10));
                                   setQuickCooperLevel(lvl);
-                                  setQuickCooperDistance(Math.round(1600 + lvl * 100));
+                                  if (quickNavetteMode === 'auto') {
+                                    setQuickCooperDistance(calculateNavetteMeters20m(lvl));
+                                  }
                                 }
                               }}
                               onBlur={() => setQuickCooperDraft(null)}
@@ -7218,9 +7244,13 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                             />
                             <input
                               type="number"
-                              step="50"
-                              value={quickCooperDistance}
-                              onChange={(e) => setQuickCooperDistance(parseInt(e.target.value) || 0)}
+                              step="20"
+                              value={quickCooperDistance === 0 ? '' : quickCooperDistance}
+                              placeholder="320"
+                              onChange={(e) => {
+                                setQuickNavetteMode('manual');
+                                setQuickCooperDistance(Math.max(0, parseInt(e.target.value) || 0));
+                              }}
                               className="w-20 bg-neutral-900 border border-neutral-700 rounded-lg px-2 py-1 text-xs text-white font-mono text-center"
                             />
                             <span className="text-[11px] text-neutral-400">m</span>
