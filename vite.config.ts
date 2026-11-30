@@ -56,8 +56,8 @@ export default defineConfig(({ mode }) => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'push-sw.js'],
         manifest: {
           id: '/',
-          name: 'Kinetix Functional Zone',
-          short_name: 'Kinetix',
+          name: 'Kinetix Functional Zone · Progreso',
+          short_name: 'KZ Progreso',
           description: 'Seguimiento físico, composición corporal, pruebas 1RM y membresías para Kinetix Functional Zone.',
           theme_color: '#0a0a0c',
           background_color: '#0a0a0c',
