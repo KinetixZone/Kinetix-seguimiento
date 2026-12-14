@@ -71,6 +71,9 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
   const [editSuccessToast, setEditSuccessToast] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'trends' | 'compare' | 'history' | 'photos'>('trends');
   const [chartMetric, setChartMetric] = useState<'all' | 'muscle' | 'fat' | 'weight'>('all');
+  const [bodyPeriodFilter, setBodyPeriodFilter] = useState<'3m' | '6m' | 'year' | 'all' | 'custom'>('all');
+  const [customDateFrom, setCustomDateFrom] = useState<string>('');
+  const [customDateTo, setCustomDateTo] = useState<string>('');
 
   const handleOpenEditModal = (rec: BodyCompositionRecord) => {
     setRecordToEdit(rec);
@@ -428,48 +431,103 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
               </div>
 
               {/* Filter Tabs */}
-              <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded-xl border border-neutral-800 self-start sm:self-auto">
-                <button
-                  type="button"
-                  onClick={() => setChartMetric('all')}
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold transition-colors ${
-                    chartMetric === 'all' ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-neutral-200'
-                  }`}
-                >
-                  Todos
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartMetric('muscle')}
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold transition-colors flex items-center gap-1 ${
-                    chartMetric === 'muscle' ? 'bg-blue-600 text-white' : 'text-neutral-400 hover:text-blue-400'
-                  }`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
-                  Músculo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartMetric('fat')}
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold transition-colors flex items-center gap-1 ${
-                    chartMetric === 'fat' ? 'bg-red-600 text-white' : 'text-neutral-400 hover:text-red-400'
-                  }`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
-                  Grasa
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartMetric('weight')}
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold transition-colors flex items-center gap-1 ${
-                    chartMetric === 'weight' ? 'bg-neutral-200 text-black font-bold' : 'text-neutral-400 hover:text-neutral-200'
-                  }`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                  Peso
-                </button>
+              <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-auto">
+                <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded-xl border border-neutral-800">
+                  <button
+                    type="button"
+                    onClick={() => setChartMetric('all')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                      chartMetric === 'all' ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-neutral-200'
+                    }`}
+                  >
+                    Todos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChartMetric('muscle')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 ${
+                      chartMetric === 'muscle' ? 'bg-blue-600 text-white' : 'text-neutral-400 hover:text-blue-400'
+                    }`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+                    Músculo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChartMetric('fat')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 ${
+                      chartMetric === 'fat' ? 'bg-red-600 text-white' : 'text-neutral-400 hover:text-red-400'
+                    }`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
+                    Grasa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChartMetric('weight')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 ${
+                      chartMetric === 'weight' ? 'bg-neutral-200 text-black font-bold' : 'text-neutral-400 hover:text-neutral-200'
+                    }`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                    Peso
+                  </button>
+                </div>
               </div>
             </div>
+
+            {/* Period Filter Strip (3M · 6M · Año · Todo · Fechas) */}
+            {hasRecords && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded-xl border border-neutral-800">
+                    {(
+                      [
+                        { id: '3m', label: '3M' },
+                        { id: '6m', label: '6M' },
+                        { id: 'year', label: 'Año' },
+                        { id: 'all', label: 'Todo' },
+                        { id: 'custom', label: 'Fechas' },
+                      ] as const
+                    ).map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setBodyPeriodFilter(p.id)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                          bodyPeriodFilter === p.id ? 'bg-blue-600 text-white' : 'text-neutral-400 hover:text-white'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {bodyPeriodFilter === 'custom' && (
+                  <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-neutral-950/90 border border-neutral-800 text-xs">
+                    <label className="space-y-1">
+                      <span className="text-neutral-400 block">Desde</span>
+                      <input
+                        type="date"
+                        value={customDateFrom}
+                        onChange={(e) => setCustomDateFrom(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-neutral-700 text-white font-mono text-xs"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-neutral-400 block">Hasta</span>
+                      <input
+                        type="date"
+                        value={customDateTo}
+                        onChange={(e) => setCustomDateTo(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-neutral-700 text-white font-mono text-xs"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Custom Interactive SVG Line Chart or Empty State */}
             {!hasRecords ? (
@@ -493,10 +551,43 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
                 </button>
               </div>
             ) : (() => {
+              const nowObj = new Date();
+              const curYr = String(nowObj.getFullYear());
+              const cutoffStr = (monthsAgo: number) => {
+                const d = new Date(nowObj.getFullYear(), nowObj.getMonth() - monthsAgo, nowObj.getDate());
+                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+              };
+
+              const chartRecords = sortedRecords.filter((r) => {
+                if (bodyPeriodFilter === '3m') return r.recordedAt >= cutoffStr(3);
+                if (bodyPeriodFilter === '6m') return r.recordedAt >= cutoffStr(6);
+                if (bodyPeriodFilter === 'year') return r.recordedAt.startsWith(curYr);
+                if (bodyPeriodFilter === 'custom') {
+                  if (customDateFrom && r.recordedAt < customDateFrom) return false;
+                  if (customDateTo && r.recordedAt > customDateTo) return false;
+                }
+                return true;
+              });
+
+              if (chartRecords.length === 0) {
+                return (
+                  <div className="py-6 px-4 text-center space-y-2 rounded-2xl bg-neutral-950/70 border border-neutral-800/80">
+                    <p className="text-xs text-neutral-400">Sin pesajes registrados en este rango de fechas.</p>
+                    <button
+                      type="button"
+                      onClick={() => setBodyPeriodFilter('all')}
+                      className="px-3 py-1.5 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-300 text-xs font-semibold"
+                    >
+                      Ver todo el historial
+                    </button>
+                  </div>
+                );
+              }
+
               const isWeightMode = chartMetric === 'weight';
-              const muscleVals = sortedRecords.map(r => r.muscleMassPercent).filter(v => v > 0);
-              const fatVals = sortedRecords.map(r => r.bodyFatPercent).filter(v => v > 0);
-              const weightVals = sortedRecords.map(r => r.weightKg).filter(v => v > 0);
+              const muscleVals = chartRecords.map(r => r.muscleMassPercent).filter(v => v > 0);
+              const fatVals = chartRecords.map(r => r.bodyFatPercent).filter(v => v > 0);
+              const weightVals = chartRecords.map(r => r.weightKg).filter(v => v > 0);
 
               const minVal = isWeightMode
                 ? Math.max(20, Math.floor(Math.min(...weightVals, 50) - 2))
@@ -532,6 +623,9 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
 
               const midVal = Math.round((maxVal + minVal) / 2);
               const midY = (cTop + cBottom) / 2;
+              const periodMuscleDelta = chartRecords.length > 1
+                ? Number((chartRecords[chartRecords.length - 1].muscleMassPercent - chartRecords[0].muscleMassPercent).toFixed(1))
+                : Number(deltaMuscle);
 
               return (
                 <div className="w-full max-w-full overflow-hidden rounded-2xl bg-neutral-950/80 border border-neutral-800/80 p-2 sm:p-3">
@@ -569,68 +663,68 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
                       </text>
 
                       {/* Muscle Area Fill */}
-                      {showMuscle && sortedRecords.length > 1 && (
+                      {showMuscle && chartRecords.length > 1 && (
                         <polygon
                           fill="url(#muscleGrad)"
-                          points={`${getX(0, sortedRecords.length)},${cBottom} ${sortedRecords.map((r, i) => `${getX(i, sortedRecords.length)},${getY(r.muscleMassPercent)}`).join(' ')} ${getX(sortedRecords.length - 1, sortedRecords.length)},${cBottom}`}
+                          points={`${getX(0, chartRecords.length)},${cBottom} ${chartRecords.map((r, i) => `${getX(i, chartRecords.length)},${getY(r.muscleMassPercent)}`).join(' ')} ${getX(chartRecords.length - 1, chartRecords.length)},${cBottom}`}
                         />
                       )}
 
                       {/* Fat Area Fill */}
-                      {showFat && sortedRecords.length > 1 && (
+                      {showFat && chartRecords.length > 1 && (
                         <polygon
                           fill="url(#fatGrad)"
-                          points={`${getX(0, sortedRecords.length)},${cBottom} ${sortedRecords.map((r, i) => `${getX(i, sortedRecords.length)},${getY(r.bodyFatPercent)}`).join(' ')} ${getX(sortedRecords.length - 1, sortedRecords.length)},${cBottom}`}
+                          points={`${getX(0, chartRecords.length)},${cBottom} ${chartRecords.map((r, i) => `${getX(i, chartRecords.length)},${getY(r.bodyFatPercent)}`).join(' ')} ${getX(chartRecords.length - 1, chartRecords.length)},${cBottom}`}
                         />
                       )}
 
                       {/* Weight Area Fill */}
-                      {showWeight && sortedRecords.length > 1 && (
+                      {showWeight && chartRecords.length > 1 && (
                         <polygon
                           fill="url(#weightGrad)"
-                          points={`${getX(0, sortedRecords.length)},${cBottom} ${sortedRecords.map((r, i) => `${getX(i, sortedRecords.length)},${getY(r.weightKg)}`).join(' ')} ${getX(sortedRecords.length - 1, sortedRecords.length)},${cBottom}`}
+                          points={`${getX(0, chartRecords.length)},${cBottom} ${chartRecords.map((r, i) => `${getX(i, chartRecords.length)},${getY(r.weightKg)}`).join(' ')} ${getX(chartRecords.length - 1, chartRecords.length)},${cBottom}`}
                         />
                       )}
 
                       {/* Plot Muscle % (Kinetix Blue Line) */}
-                      {showMuscle && sortedRecords.length > 1 && (
+                      {showMuscle && chartRecords.length > 1 && (
                         <polyline
                           fill="none"
                           stroke="#0055ff"
                           strokeWidth="2.5"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          points={sortedRecords.map((r, i) => `${getX(i, sortedRecords.length)},${getY(r.muscleMassPercent)}`).join(' ')}
+                          points={chartRecords.map((r, i) => `${getX(i, chartRecords.length)},${getY(r.muscleMassPercent)}`).join(' ')}
                         />
                       )}
 
                       {/* Plot Body Fat % (Kinetix Red Line) */}
-                      {showFat && sortedRecords.length > 1 && (
+                      {showFat && chartRecords.length > 1 && (
                         <polyline
                           fill="none"
                           stroke="#ff1e27"
                           strokeWidth="2.5"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          points={sortedRecords.map((r, i) => `${getX(i, sortedRecords.length)},${getY(r.bodyFatPercent)}`).join(' ')}
+                          points={chartRecords.map((r, i) => `${getX(i, chartRecords.length)},${getY(r.bodyFatPercent)}`).join(' ')}
                         />
                       )}
 
                       {/* Plot Weight (White Line) */}
-                      {showWeight && sortedRecords.length > 1 && (
+                      {showWeight && chartRecords.length > 1 && (
                         <polyline
                           fill="none"
                           stroke="#ffffff"
                           strokeWidth="2.5"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          points={sortedRecords.map((r, i) => `${getX(i, sortedRecords.length)},${getY(r.weightKg)}`).join(' ')}
+                          points={chartRecords.map((r, i) => `${getX(i, chartRecords.length)},${getY(r.weightKg)}`).join(' ')}
                         />
                       )}
 
                       {/* Render Dots, Value Badges & Dates */}
-                      {sortedRecords.map((r, i) => {
-                        const x = getX(i, sortedRecords.length);
+                      {chartRecords.map((r, i) => {
+                        const x = getX(i, chartRecords.length);
                         const ym = getY(r.muscleMassPercent);
                         const yf = getY(r.bodyFatPercent);
                         const yw = getY(r.weightKg);
@@ -677,13 +771,13 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
                     </svg>
                   </div>
 
-                  <div className="pt-2 border-t border-neutral-800/60 flex items-center justify-between text-[11px] text-neutral-400">
+                  <div className="pt-2 border-t border-neutral-800/60 flex items-center justify-between text-xs text-neutral-400">
                     <span className="flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-                      <span>Recomposición Kinetix:</span>
+                      <span>Recomposición del periodo:</span>
                     </span>
                     <span className="text-emerald-400 font-bold font-mono">
-                      {Number(deltaMuscle) >= 0 ? `+${deltaMuscle}%` : `${deltaMuscle}%`} masa magra
+                      {periodMuscleDelta >= 0 ? `+${periodMuscleDelta}%` : `${periodMuscleDelta}%`} masa magra
                     </span>
                   </div>
                 </div>

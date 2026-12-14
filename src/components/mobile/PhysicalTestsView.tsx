@@ -100,7 +100,9 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
   const [activeTab, setActiveTab] = useState<'evolution' | 'cooper' | 'endurance' | 'strength' | 'history'>('evolution');
   const [chartMetricTab, setChartMetricTab] = useState<'strength' | 'cooper' | 'endurance'>('strength');
   const [chartStrengthEx, setChartStrengthEx] = useState<'all' | 'squats' | 'deadlift' | 'hip_thrust' | 'horizontal_press' | 'pullups_or_rows'>('all');
-  const [periodFilter, setPeriodFilter] = useState<'3m' | '6m' | 'year' | 'all'>('all');
+  const [periodFilter, setPeriodFilter] = useState<'3m' | '6m' | 'year' | 'all' | 'custom'>('all');
+  const [evalDateFrom, setEvalDateFrom] = useState<string>('');
+  const [evalDateTo, setEvalDateTo] = useState<string>('');
   const [historyMonthFilter, setHistoryMonthFilter] = useState<string>('all');
   const [weightUnit, setWeightUnit] = useState<'kg' | 'lbs'>('kg');
 
@@ -1414,6 +1416,10 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
               if (periodFilter === '3m') return dateStr >= cutoffMonths(3);
               if (periodFilter === '6m') return dateStr >= cutoffMonths(6);
               if (periodFilter === 'year') return dateStr.startsWith(currentYear);
+              if (periodFilter === 'custom') {
+                if (evalDateFrom && dateStr < evalDateFrom) return false;
+                if (evalDateTo && dateStr > evalDateTo) return false;
+              }
               return true;
             };
 
@@ -1541,13 +1547,14 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                         { id: '6m', label: '6M' },
                         { id: 'year', label: 'Año' },
                         { id: 'all', label: 'Todo' },
+                        { id: 'custom', label: 'Fechas' },
                       ] as const
                     ).map((p) => (
                       <button
                         key={p.id}
                         type="button"
                         onClick={() => setPeriodFilter(p.id)}
-                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-colors ${
+                        className={`px-2 py-0.5 rounded-lg text-xs font-bold transition-colors ${
                           periodFilter === p.id ? 'bg-blue-600 text-white' : 'text-neutral-400 hover:text-white'
                         }`}
                       >
@@ -1556,6 +1563,29 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                     ))}
                   </div>
                 </div>
+
+                {periodFilter === 'custom' && (
+                  <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-neutral-950/90 border border-neutral-800 text-xs">
+                    <label className="space-y-1">
+                      <span className="text-neutral-400 block">Desde</span>
+                      <input
+                        type="date"
+                        value={evalDateFrom}
+                        onChange={(e) => setEvalDateFrom(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-neutral-700 text-white font-mono text-xs"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-neutral-400 block">Hasta</span>
+                      <input
+                        type="date"
+                        value={evalDateTo}
+                        onChange={(e) => setEvalDateTo(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-neutral-700 text-white font-mono text-xs"
+                      />
+                    </label>
+                  </div>
+                )}
 
                 {/* Metric Selector */}
                 <div className="grid grid-cols-3 gap-1 bg-neutral-950 p-1 rounded-xl border border-neutral-800 text-[11px]">
