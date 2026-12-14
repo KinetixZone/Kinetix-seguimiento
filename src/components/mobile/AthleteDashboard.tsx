@@ -2,6 +2,7 @@ import React from 'react';
 import { UserProfile, BodyCompositionRecord, PhysicalEvaluationRecord } from '../../types';
 import { getPaymentGroup } from '../../utils/paymentColorCodes';
 import { BodyScanSilhouette } from '../common/BodyScanSilhouette';
+import { PRConfettiBurst } from '../common/PRConfettiBurst';
 import {
   TrendingUp,
   Activity,
@@ -19,7 +20,11 @@ import {
   FileSpreadsheet,
   Calculator,
   Timer,
+  X,
 } from 'lucide-react';
+
+// Interruptor simple: cambiar a false si algún día desean desactivar el confeti de récords
+const ENABLE_PR_CONFETTI = true;
 
 interface AthleteDashboardProps {
   currentUser: UserProfile;
@@ -267,8 +272,58 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
     return Math.max(...vals, 1);
   }, [resolvedStrengthPillars]);
 
+  // 5. Celebración única de Nuevo PR (0 Supabase, protegida con try/catch)
+  const [showPrConfetti, setShowPrConfetti] = React.useState(false);
+  const [prBannerText, setPrBannerText] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!ENABLE_PR_CONFETTI || currentUser.role === 'staff') return;
+    if (!loadQuickStat.hasComparison || loadQuickStat.diffKg <= 0) return;
+
+    const sig = `pr_${latestStrengthDate || 'na'}_${loadQuickStat.currentLoad}`;
+    const storageKey = `kinetix_pr_seen_${currentUser.id}`;
+    try {
+      const seen = window.localStorage.getItem(storageKey);
+      if (seen === sig) return;
+      window.localStorage.setItem(storageKey, sig);
+      setShowPrConfetti(true);
+      setPrBannerText(`¡Nuevo Récord Personal! +${loadQuickStat.diffKg} kg en fuerza total 1RM`);
+    } catch {
+      // Silencioso en modo incógnito / almacenamiento bloqueado
+    }
+  }, [currentUser.id, currentUser.role, loadQuickStat.hasComparison, loadQuickStat.diffKg, loadQuickStat.currentLoad, latestStrengthDate]);
+
   return (
     <div className="space-y-4 pb-24 px-4 pt-2 max-w-5xl mx-auto">
+      <PRConfettiBurst active={showPrConfetti} onComplete={() => setShowPrConfetti(false)} />
+
+      {prBannerText && (
+        <div className="p-3 rounded-2xl bg-gradient-to-r from-blue-950/90 via-neutral-900 to-red-950/80 border border-blue-500/40 flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <Award className="w-4 h-4 text-amber-400 shrink-0" />
+            <span className="text-xs font-bold text-white leading-snug">{prBannerText}</span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenShareStory && (
+              <button
+                type="button"
+                onClick={() => { setPrBannerText(null); setShowPrConfetti(false); onOpenShareStory(); }}
+                className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-red-600 text-white text-xs font-semibold active:scale-95"
+              >
+                Compartir PR
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => { setPrBannerText(null); setShowPrConfetti(false); }}
+              className="w-7 h-7 rounded-lg bg-neutral-900/80 text-neutral-400 hover:text-white flex items-center justify-center"
+              aria-label="Cerrar aviso de récord"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
       {/* Cabecera limpia con botones táctiles cómodos */}
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">

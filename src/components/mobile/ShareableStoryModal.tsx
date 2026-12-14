@@ -71,6 +71,18 @@ export const ShareableStoryModal: React.FC<ShareableStoryModalProps> = ({
     null;
 
   const strengthRecord = activeStrengthPillar?.record || null;
+  const strengthPrGainKg = useMemo(() => {
+    if (!strengthRecord) return 0;
+    const history = sortedEvalsAsc
+      .map(e => (e.strengthRecords || []).find(r => r.exerciseId === strengthRecord.exerciseId))
+      .filter((r): r is NonNullable<typeof r> => Boolean(r && r.status !== 'na' && r.status !== 'np' && getEffectiveStrength1RMKg(r) > 0));
+    if (history.length < 2) return 0;
+    const latestKg = getEffectiveStrength1RMKg(history[history.length - 1]);
+    const prevKg = getEffectiveStrength1RMKg(history[history.length - 2]);
+    const diff = Number((latestKg - prevKg).toFixed(1));
+    return diff > 0 ? diff : 0;
+  }, [strengthRecord, sortedEvalsAsc]);
+
   const strengthCoachName = useMemo(() => {
     if (!activeStrengthPillar) return latestStrengthEval?.coachName || latestEval?.coachName || 'Staff Kinetix';
     const srcEval = [...sortedEvalsAsc].reverse().find(
@@ -267,14 +279,20 @@ export const ShareableStoryModal: React.FC<ShareableStoryModalProps> = ({
         fitFontSize(ctx, weightLabel, 880, 136, 72, (s) => `bold ${s}px monospace`);
         ctx.fillText(weightLabel, 100, weightY);
 
-        const rmLabel = `1RM Estimado: ${oneRm} kg · ${strengthRecord.reps} reps`;
+        const rmLabel = `1RM Estimado: ${oneRm} kg · ${strengthRecord.reps} reps${strengthPrGainKg > 0 ? ` · +${strengthPrGainKg} kg PR` : ''}`;
         ctx.fillStyle = '#ffffff';
-        fitFontSize(ctx, rmLabel, 880, 44, 28, (s) => `${s}px monospace`);
+        fitFontSize(ctx, rmLabel, 880, 44, 26, (s) => `${s}px monospace`);
         ctx.fillText(rmLabel, 100, weightY + 105);
+
+        if (strengthPrGainKg > 0) {
+          ctx.fillStyle = '#fbbf24';
+          fitFontSize(ctx, `★ SUPERACIÓN OFICIAL: +${strengthPrGainKg} KG EN 1RM`, 880, 34, 24, (s) => `bold ${s}px monospace`);
+          ctx.fillText(`★ SUPERACIÓN OFICIAL: +${strengthPrGainKg} KG EN 1RM`, 100, weightY + 165);
+        }
 
         ctx.fillStyle = '#10b981';
         ctx.font = 'bold 36px monospace';
-        drawWrappedText(ctx, `✓ Fuerza Máxima Validada por ${strengthCoachName}`, 100, weightY + 215, 880, 52);
+        drawWrappedText(ctx, `✓ Fuerza Máxima Validada por ${strengthCoachName}`, 100, weightY + (strengthPrGainKg > 0 ? 235 : 215), 880, 52);
       } else {
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 60px sans-serif';
@@ -604,6 +622,11 @@ export const ShareableStoryModal: React.FC<ShareableStoryModalProps> = ({
                         <div className="text-xs text-neutral-300 font-mono">
                           1RM Estimado: <strong className="text-white font-bold">{getEffectiveStrength1RMKg(strengthRecord)} kg</strong> ({strengthRecord.reps} {strengthRecord.reps === 1 ? 'rep' : 'reps'})
                         </div>
+                        {strengthPrGainKg > 0 && (
+                          <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-xs font-mono font-bold text-amber-300">
+                            <span>★ +{strengthPrGainKg} kg Nuevo PR</span>
+                          </div>
+                        )}
                       </div>
 
                       <div className="pt-1">
