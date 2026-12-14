@@ -175,6 +175,11 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
     }
   }, []);
 
+  const openReportModal = () => { pushNavEntry('modal-report'); setShowReportModal(true); };
+  const openShareStoryModal = () => { pushNavEntry('modal-story'); setShowShareStoryModal(true); };
+  const openExcelModal = () => { pushNavEntry('modal-excel'); setShowAthleteExcelModal(true); };
+  const openSendNotificationModal = () => { pushNavEntry('modal-notif'); setShowSendNotificationModal(true); };
+
   const userBodyComps = [...bodyCompRecords.filter(b => b.userId === effectiveUser.id)].sort(
     (a, b) => a.recordedAt.localeCompare(b.recordedAt)
   );
@@ -423,7 +428,7 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
           <div className="flex items-center gap-2">
 
             <button
-              onClick={() => setShowShareStoryModal(true)}
+              onClick={openShareStoryModal}
               className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-red-600 hover:opacity-90 text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
             >
               <Instagram className="w-3.5 h-3.5" />
@@ -431,7 +436,7 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
             </button>
 
             <button
-              onClick={() => setShowReportModal(true)}
+              onClick={openReportModal}
               className="px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 font-medium text-xs flex items-center gap-1.5 transition-all"
             >
               <Sparkles className="w-3.5 h-3.5 text-blue-400" />
@@ -490,7 +495,7 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
           <div className="flex items-center gap-1.5 sm:gap-2">
             {isStaff && (
               <button
-                onClick={() => setShowSendNotificationModal(true)}
+                onClick={openSendNotificationModal}
                 className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-blue-600/25 active:scale-95 transition-all"
                 title="Emitir avisos y alertas a los alumnos"
               >
@@ -500,7 +505,7 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
             )}
 
             <button
-              onClick={() => setShowShareStoryModal(true)}
+              onClick={openShareStoryModal}
               className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-red-600 hover:opacity-90 text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
               title="Crear historia para Instagram o WhatsApp"
             >
@@ -509,7 +514,7 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
             </button>
 
             <button
-              onClick={() => setShowReportModal(true)}
+              onClick={openReportModal}
               className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 font-medium text-xs flex items-center gap-1.5 transition-all"
               title="Ver ficha técnica de progreso"
             >
@@ -531,9 +536,9 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
             bodyCompRecords={userBodyComps}
             evaluations={userEvals}
             onNavigateTab={(tab) => handleNavigateTab(tab)}
-            onOpenReport={() => setShowReportModal(true)}
-            onOpenShareStory={() => setShowShareStoryModal(true)}
-            onOpenExcelExport={() => setShowAthleteExcelModal(true)}
+            onOpenReport={openReportModal}
+            onOpenShareStory={openShareStoryModal}
+            onOpenExcelExport={openExcelModal}
           />
         )}
 
