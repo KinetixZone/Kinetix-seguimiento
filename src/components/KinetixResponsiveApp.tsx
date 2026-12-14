@@ -139,6 +139,26 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
   // For athletes, effectiveUser MUST ALWAYS be currentUser.
   const effectiveUser = (isStaff && inspectedAthlete) ? inspectedAthlete : currentUser;
 
+  // Track open modals/views for Android Back button (popstate) & Escape key like native mobile apps
+  const stateRef = React.useRef({
+    currentTab,
+    tabHistory,
+    inspectedAthlete,
+    showReportModal,
+    showShareStoryModal,
+    showAthleteExcelModal,
+    showSendNotificationModal,
+  });
+  stateRef.current = {
+    currentTab,
+    tabHistory,
+    inspectedAthlete,
+    showReportModal,
+    showShareStoryModal,
+    showAthleteExcelModal,
+    showSendNotificationModal,
+  };
+
   // Clear any inspected athlete and reset tab when logged-in user changes (prevents session cross-contamination)
   React.useEffect(() => {
     setInspectedAthlete(null);
@@ -147,6 +167,13 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
     setCurrentTab('dashboard');
     setTabHistory(['dashboard']);
   }, [currentUser.id]);
+
+  // Helper to push a lightweight browser history guard so system Back button navigates inside the app
+  const pushNavEntry = React.useCallback((label: string) => {
+    if (typeof window !== 'undefined' && window.history?.pushState) {
+      window.history.pushState({ kinetixNav: label, ts: Date.now() }, '');
+    }
+  }, []);
 
   const userBodyComps = [...bodyCompRecords.filter(b => b.userId === effectiveUser.id)].sort(
     (a, b) => a.recordedAt.localeCompare(b.recordedAt)
@@ -159,41 +186,79 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
   const latestStrengthEval = [...userEvals].reverse().find(e => (e.strengthRecords?.length || 0) > 0) || latestEval;
   const latestAerobicEval = [...userEvals].reverse().find(e => !(e.cooperTest?.sessionOmitted || e.cooperTest?.statusReason === 'Jornada Solo Fuerza 1RM')) || latestEval;
 
-  // Navigation handlers with History Stack
+  // Navigation handlers with History Stack + native Back gesture support
   const handleNavigateTab = (tab: 'dashboard' | 'body' | 'tests' | 'membership' | 'staff' | 'privacy') => {
     if (tab === currentTab) return;
     if (tab === 'staff' && !isStaff) return; // Strict role-based guard
     if (tab !== 'tests') setAutoOpenEvalModal(false);
     if (tab !== 'body') setAutoOpenBodyModal(false);
+    pushNavEntry(tab);
     setTabHistory(prev => [...prev, tab]);
     setCurrentTab(tab);
   };
 
-  const handleGoBack = () => {
+  const handleGoBack = React.useCallback(() => {
+    const s = stateRef.current;
+    // 1. Close any open modal first (Android Back / Esc convention)
+    if (s.showSendNotificationModal) { setShowSendNotificationModal(false); return; }
+    if (s.showAthleteExcelModal) { setShowAthleteExcelModal(false); return; }
+    if (s.showShareStoryModal) { setShowShareStoryModal(false); return; }
+    if (s.showReportModal) { setShowReportModal(false); return; }
+
     setAutoOpenEvalModal(false);
     setAutoOpenBodyModal(false);
-    if (inspectedAthlete) {
-      if (currentTab !== 'dashboard') {
+
+    // 2. If inspecting an athlete, step back cleanly
+    if (s.inspectedAthlete) {
+      if (s.currentTab !== 'dashboard') {
         setCurrentTab('dashboard');
         return;
       } else {
-        // Exit inspection back to Staff athletes list
         setInspectedAthlete(null);
         setCurrentTab('staff');
         return;
       }
     }
 
-    if (tabHistory.length > 1) {
-      const nextHistory = [...tabHistory];
-      nextHistory.pop(); // remove current active
+    // 3. Step back through tab history stack
+    if (s.tabHistory.length > 1) {
+      const nextHistory = [...s.tabHistory];
+      nextHistory.pop();
       const previous = nextHistory[nextHistory.length - 1];
       setTabHistory(nextHistory);
       setCurrentTab(previous);
     } else {
       setCurrentTab('dashboard');
     }
-  };
+  }, []);
+
+  React.useEffect(() => {
+    const onPopState = () => {
+      const s = stateRef.current;
+      const hasInnerState =
+        s.showReportModal ||
+        s.showShareStoryModal ||
+        s.showAthleteExcelModal ||
+        s.showSendNotificationModal ||
+        Boolean(s.inspectedAthlete) ||
+        s.currentTab !== 'dashboard' ||
+        s.tabHistory.length > 1;
+      if (hasInnerState) {
+        handleGoBack();
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleGoBack();
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [handleGoBack]);
 
   const handleGoHome = () => {
     setAutoOpenEvalModal(false);
@@ -206,6 +271,7 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
   };
 
   const handleSelectUserToInspect = (user: UserProfile) => {
+    pushNavEntry(`inspect-${user.id}`);
     setInspectedAthlete(user);
     setAutoOpenEvalModal(false);
     setAutoOpenBodyModal(false);
@@ -214,6 +280,7 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
   };
 
   const handleOpenEvaluationForUser = (user: UserProfile) => {
+    pushNavEntry(`eval-${user.id}`);
     setInspectedAthlete(user);
     setAutoOpenEvalModal(true);
     setAutoOpenBodyModal(false);
@@ -222,6 +289,7 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
   };
 
   const handleOpenBodyCompForUser = (user: UserProfile) => {
+    pushNavEntry(`body-${user.id}`);
     setInspectedAthlete(user);
     setAutoOpenBodyModal(true);
     setAutoOpenEvalModal(false);
@@ -230,6 +298,7 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
   };
 
   const handleOpenReportForUser = (user: UserProfile) => {
+    pushNavEntry(`report-${user.id}`);
     setInspectedAthlete(user);
     setShowReportModal(true);
   };

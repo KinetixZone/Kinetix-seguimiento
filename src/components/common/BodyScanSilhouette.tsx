@@ -313,11 +313,11 @@ export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
                 />
               )}
             </div>
+          </div>
 
-            {/* Central IMC / zona readout limpio en la base */}
-            <div className="absolute bottom-1.5 z-30 px-2.5 py-0.5 rounded-lg bg-neutral-950/90 border border-neutral-800 text-xs font-mono text-neutral-100 whitespace-nowrap pointer-events-none">
-              {focusSummary}
-            </div>
+          {/* Central IMC / zona readout limpio debajo del escáner (sin recortes en móvil) */}
+          <div className="mt-1.5 px-3 py-1 rounded-xl bg-neutral-950/95 border border-neutral-800 text-xs font-mono text-neutral-100 text-center max-w-full">
+            {focusSummary}
           </div>
         </div>
 
