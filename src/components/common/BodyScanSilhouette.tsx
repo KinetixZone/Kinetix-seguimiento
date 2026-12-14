@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useState, useRef } from 'react';
 import { BodyCompositionRecord } from '../../types';
 import { calculateBMI, getBMICategory, getRenphoVisceralFatInfo } from '../../utils/fitnessCalculations';
-import { Scale, Dumbbell, Flame, Activity, Clock, ChevronRight } from 'lucide-react';
+import { Scale, Dumbbell, Flame, Activity, Clock, ChevronRight, RotateCw, Pause } from 'lucide-react';
 
 interface BodyScanSilhouetteProps {
   gender?: 'male' | 'female';
@@ -15,6 +15,8 @@ interface BodyScanSilhouetteProps {
   actionLabel?: string;
 }
 
+type FocusZone = 'all' | 'weight' | 'muscle' | 'fat' | 'visceral';
+
 export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
   gender = 'male',
   heightCm = 170,
@@ -26,6 +28,12 @@ export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
   onAction,
   actionLabel = 'Actualizar',
 }) => {
+  const [autoRotate, setAutoRotate] = useState(true);
+  const [manualAngle, setManualAngle] = useState<number | null>(null);
+  const [focusZone, setFocusZone] = useState<FocusZone>('all');
+  const dragStartX = useRef<number | null>(null);
+  const dragStartAngle = useRef<number>(0);
+
   const hasData = Boolean(latestRecord);
   const weightKg = latestRecord?.weightKg ?? 0;
   const musclePct = latestRecord?.muscleMassPercent ?? 0;
@@ -40,8 +48,44 @@ export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
   const bmi = latestRecord ? latestRecord.bmi || calculateBMI(latestRecord.weightKg, heightCm) : 0;
   const bmiCategory = latestRecord ? latestRecord.bmiCategory || getBMICategory(bmi) : 'Sin registro';
   const visceralInfo = visceral > 0 ? getRenphoVisceralFatInfo(visceral) : null;
-
   const isDue = daysSinceWeighIn !== null && daysSinceWeighIn >= 25;
+
+  const visceralColor = visceral >= 15 ? '#f43f5e' : visceral >= 10 ? '#f59e0b' : '#10b981';
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragStartX.current = e.clientX;
+    dragStartAngle.current = manualAngle ?? 0;
+    setAutoRotate(false);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartX.current === null) return;
+    const delta = e.clientX - dragStartX.current;
+    setManualAngle(dragStartAngle.current + delta * 1.1);
+  };
+
+  const handlePointerUp = () => {
+    dragStartX.current = null;
+  };
+
+  const toggleSpin = () => {
+    if (autoRotate) {
+      setAutoRotate(false);
+      if (manualAngle === null) setManualAngle(22);
+    } else {
+      setManualAngle(null);
+      setAutoRotate(true);
+    }
+  };
+
+  const toggleZone = (zone: FocusZone) => {
+    setFocusZone(prev => (prev === zone ? 'all' : zone));
+  };
+
+  const bodyPath =
+    gender === 'female'
+      ? 'M84.5 35 L83 45 C72 47 60 51 56 59 C52 67 49 85 45 104 L42 126 C41.5 130 46 131 48 127 L54 102 L62 74 C64 84 68 95 71 104 C71 112 65 119 65 129 C64 148 65 174 68 202 L70 222 C70.5 225 76.5 225 77 221 L80 184 L85 142 C86.5 134 88 131 90 131 C92 131 93.5 134 95 142 L100 184 L103 221 C103.5 225 109.5 225 110 222 L112 202 C115 174 116 148 115 129 C115 119 109 112 109 104 C112 95 116 84 118 74 L126 102 L132 127 C134 131 138.5 130 138 126 L135 104 C131 85 128 67 124 59 C120 51 108 47 97 45 L95.5 35 Z'
+      : 'M83.5 35 L81.5 45 C68 47 54 51 50 60 C46 69 43 87 39 107 L35 129 C34.5 133 40 134 42 130 L49 104 L59 73 C61 84 64 96 68 107 C68 115 66 122 66 131 C65 151 65 176 68 203 L70 222 C70.5 225 77 225 77.5 221 L81 183 L86 141 C87.5 134 88.5 131 90 131 C91.5 131 92.5 134 94 141 L99 183 L102.5 221 C103 225 109.5 225 110 222 L112 203 C115 176 115 151 114 131 C114 122 112 115 112 107 C116 96 119 84 121 73 L131 104 L138 130 C140 134 145.5 133 145 129 L141 107 C137 87 134 69 130 60 C126 51 112 47 98.5 45 L96.5 35 Z';
 
   return (
     <div className="rounded-3xl bg-gradient-to-b from-slate-900/95 via-neutral-950 to-neutral-950 border border-neutral-800 p-4 sm:p-5 space-y-4">
@@ -52,7 +96,7 @@ export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
             <Scale className="w-4 h-4 text-blue-400" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-bold text-white font-brand truncate">Radiografía Corporal</h3>
+            <h3 className="text-sm font-bold text-white font-brand truncate">Escáner Corporal 360°</h3>
             <div className="flex items-center gap-2 text-xs text-neutral-400">
               {daysSinceWeighIn !== null ? (
                 <span className={`inline-flex items-center gap-1 font-medium ${isDue ? 'text-amber-300' : 'text-emerald-400'}`}>
@@ -72,24 +116,43 @@ export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
           </div>
         </div>
 
-        {onAction && (
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={onAction}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 text-xs font-semibold inline-flex items-center gap-1 shrink-0 transition-colors active:scale-95 whitespace-nowrap"
+            onClick={toggleSpin}
+            className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-cyan-300 text-xs font-semibold inline-flex items-center gap-1 transition-colors active:scale-95"
+            title={autoRotate ? 'Pausar giro 360°' : 'Activar giro 360°'}
           >
-            <span>{actionLabel}</span>
-            <ChevronRight className="w-3.5 h-3.5" />
+            {autoRotate ? <Pause className="w-3.5 h-3.5" /> : <RotateCw className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">{autoRotate ? 'Pausar' : '360°'}</span>
           </button>
-        )}
+
+          {onAction && (
+            <button
+              type="button"
+              onClick={onAction}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 text-xs font-semibold inline-flex items-center gap-1 transition-colors active:scale-95 whitespace-nowrap"
+            >
+              <span>{actionLabel}</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Zona Visual: Radiografía / Escáner Anatómico + 4 Nodos Legibles */}
+      {/* Zona Visual: Escáner Holográfico 360° + 4 Nodos Táctiles */}
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
         {/* Columna Izquierda: Peso & Músculo */}
         <div className="sm:col-span-4 grid grid-cols-2 sm:grid-cols-1 gap-2.5">
-          {/* Peso */}
-          <div className="p-3 rounded-2xl bg-neutral-900/90 border border-neutral-800 space-y-1">
+          <button
+            type="button"
+            onClick={() => toggleZone('weight')}
+            className={`text-left p-3 rounded-2xl border transition-colors space-y-1 ${
+              focusZone === 'weight'
+                ? 'bg-blue-950/50 border-blue-500/60'
+                : 'bg-neutral-900/90 border-neutral-800 hover:border-blue-500/30'
+            }`}
+          >
             <div className="flex items-center justify-between gap-1 text-xs text-neutral-400">
               <span className="inline-flex items-center gap-1.5 font-medium text-blue-300">
                 <Scale className="w-3.5 h-3.5 shrink-0" />
@@ -116,10 +179,17 @@ export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
                 </span>
               )}
             </div>
-          </div>
+          </button>
 
-          {/* Masa Muscular */}
-          <div className="p-3 rounded-2xl bg-neutral-900/90 border border-neutral-800 space-y-1">
+          <button
+            type="button"
+            onClick={() => toggleZone('muscle')}
+            className={`text-left p-3 rounded-2xl border transition-colors space-y-1 ${
+              focusZone === 'muscle'
+                ? 'bg-emerald-950/50 border-emerald-500/60'
+                : 'bg-neutral-900/90 border-neutral-800 hover:border-emerald-500/30'
+            }`}
+          >
             <div className="flex items-center justify-between gap-1 text-xs text-neutral-400">
               <span className="inline-flex items-center gap-1.5 font-medium text-emerald-300">
                 <Dumbbell className="w-3.5 h-3.5 shrink-0" />
@@ -135,88 +205,123 @@ export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
               {hasData ? `${muscleKg}` : '--'}
               <span className="text-xs text-neutral-400 font-normal ml-1">kg</span>
             </div>
-          </div>
+          </button>
         </div>
 
-        {/* Centro: Silueta Tipo Radiografía / Escáner Corporal */}
-        <div className="sm:col-span-4 flex flex-col items-center justify-center py-2 relative">
-          <div className="relative w-36 h-48 flex items-center justify-center">
-            {/* Scan grid background */}
-            <svg
-              viewBox="0 0 180 230"
-              className="w-full h-full drop-shadow-[0_0_14px_rgba(37,99,235,0.22)]"
-              role="img"
-              aria-label="Radiografía visual de composición corporal"
-            >
-              <defs>
-                <linearGradient id="xrayBodyFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.22" />
-                  <stop offset="48%" stopColor="#2563eb" stopOpacity="0.16" />
-                  <stop offset="100%" stopColor="#10b981" stopOpacity="0.18" />
-                </linearGradient>
-                <linearGradient id="xrayStroke" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.95" />
-                  <stop offset="55%" stopColor="#38bdf8" stopOpacity="0.85" />
-                  <stop offset="100%" stopColor="#34d399" stopOpacity="0.9" />
-                </linearGradient>
-                <radialGradient id="coreVisceralGlow" cx="50%" cy="50%" r="50%">
-                  <stop
-                    offset="0%"
-                    stopColor={
-                      visceral >= 15 ? '#f43f5e' : visceral >= 10 ? '#f59e0b' : '#10b981'
-                    }
-                    stopOpacity="0.55"
-                  />
-                  <stop offset="100%" stopColor="#000000" stopOpacity="0" />
-                </radialGradient>
-              </defs>
-
-              {/* Subtle scanner rings */}
-              <ellipse cx="90" cy="212" rx="54" ry="8" fill="none" stroke="#1e40af" strokeOpacity="0.45" strokeWidth="1.2" />
-              <ellipse cx="90" cy="212" rx="34" ry="4.5" fill="none" stroke="#38bdf8" strokeOpacity="0.45" strokeWidth="1" />
-              <line x1="22" y1="78" x2="158" y2="78" stroke="#38bdf8" strokeOpacity="0.18" strokeDasharray="3 3" />
-              <line x1="26" y1="126" x2="154" y2="126" stroke="#34d399" strokeOpacity="0.18" strokeDasharray="3 3" />
-
-              {/* Human X-Ray Silhouette (adapts shoulder/hip contour) */}
-              {gender === 'female' ? (
-                <g>
-                  <circle cx="90" cy="30" r="14" fill="url(#xrayBodyFill)" stroke="url(#xrayStroke)" strokeWidth="1.8" />
-                  <path
-                    d="M78 48 C65 50 56 60 53 78 L46 116 C45 121 52 123 55 117 L64 80 L67 98 C65 112 60 124 62 138 L66 198 C66 205 76 205 77 198 L83 142 L90 142 L97 142 L103 198 C104 205 114 205 114 198 L118 138 C120 124 115 112 113 98 L116 80 L125 117 C128 123 135 121 134 116 L127 78 C124 60 115 50 102 48 L96 46 L84 46 Z"
-                    fill="url(#xrayBodyFill)"
-                    stroke="url(#xrayStroke)"
-                    strokeWidth="1.8"
-                    strokeLinejoin="round"
-                  />
-                </g>
-              ) : (
-                <g>
-                  <circle cx="90" cy="30" r="14.5" fill="url(#xrayBodyFill)" stroke="url(#xrayStroke)" strokeWidth="1.8" />
-                  <path
-                    d="M76 47 C58 50 48 61 45 80 L38 119 C37 125 45 127 48 120 L58 81 L63 114 L63 142 L67 199 C67 206 77 206 78 199 L85 140 L90 140 L95 140 L102 199 C103 206 113 206 113 199 L117 142 L117 114 L122 81 L132 120 C135 127 143 125 142 120 L135 80 C132 61 122 50 104 47 L96 45 L84 45 Z"
-                    fill="url(#xrayBodyFill)"
-                    stroke="url(#xrayStroke)"
-                    strokeWidth="1.8"
-                    strokeLinejoin="round"
-                  />
-                </g>
-              )}
-
-              {/* Internal skeletal/spine line & Visceral core glow */}
-              <line x1="90" y1="50" x2="90" y2="132" stroke="#93c5fd" strokeOpacity="0.35" strokeWidth="1.5" strokeDasharray="2 3" />
-              <ellipse cx="90" cy="106" rx="22" ry="18" fill="url(#coreVisceralGlow)" />
-
-              {/* Callout pointers to key zones */}
-              {/* Shoulder -> Muscle */}
-              <circle cx="64" cy="70" r="3" fill="#34d399" />
-              {/* Core -> Visceral */}
-              <circle cx="90" cy="105" r="3.5" fill={visceral >= 15 ? '#f43f5e' : visceral >= 10 ? '#f59e0b' : '#10b981'} />
-              {/* Hip/Thigh -> Fat */}
-              <circle cx="110" cy="132" r="3" fill="#c084fc" />
+        {/* Centro: Escáner DEXA 3D Giratorio 360° (arrastrable con el dedo) */}
+        <div className="sm:col-span-4 flex flex-col items-center justify-center py-1 relative select-none">
+          <div
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerLeave={handlePointerUp}
+            className="kinetix-3d-stage relative w-40 h-52 flex items-center justify-center cursor-grab active:cursor-grabbing touch-pan-y"
+            title="Arrastra hacia los lados para girar la silueta"
+          >
+            {/* Base scanner rings (fijas en el suelo) */}
+            <svg viewBox="0 0 180 240" className="absolute inset-0 w-full h-full pointer-events-none">
+              <ellipse cx="90" cy="226" rx="58" ry="8" fill="none" stroke="#1e40af" strokeOpacity="0.5" strokeWidth="1.2" />
+              <ellipse cx="90" cy="226" rx="34" ry="4.5" fill="none" stroke="#38bdf8" strokeOpacity="0.55" strokeWidth="1" />
+              {/* Láser DEXA vertical animado */}
+              <g className="kinetix-scan-beam">
+                <line x1="22" y1="0" x2="158" y2="0" stroke="#38bdf8" strokeWidth="1.6" strokeOpacity="0.75" />
+                <line x1="34" y1="0" x2="146" y2="0" stroke="#e0f2fe" strokeWidth="0.7" strokeOpacity="0.9" />
+              </g>
             </svg>
 
-            {/* Central IMC readout badge cleanly integrated on base */}
-            <div className="absolute -bottom-1 px-2.5 py-0.5 rounded-lg bg-neutral-950/90 border border-neutral-800 text-xs font-mono text-neutral-200 whitespace-nowrap">
+            {/* Contenedor 3D giratorio con capas paralelas de profundidad */}
+            <div
+              className={`relative w-full h-full ${autoRotate ? 'kinetix-3d-spin' : ''}`}
+              style={{
+                transformStyle: 'preserve-3d',
+                transform: !autoRotate ? `rotateY(${manualAngle ?? 0}deg)` : undefined,
+                transition: dragStartX.current === null ? 'transform 0.2s ease-out' : 'none',
+              }}
+            >
+              {/* Capa trasera sutil (da volumen real al girar 360°) */}
+              <svg
+                viewBox="0 0 180 240"
+                className="absolute inset-0 w-full h-full pointer-events-none opacity-35"
+                style={{ transform: 'translateZ(-7px)' }}
+                aria-hidden="true"
+              >
+                <ellipse cx="90" cy="23" rx={gender === 'female' ? 10.5 : 11} ry={gender === 'female' ? 12.5 : 13} fill="none" stroke="#0284c7" strokeWidth="1.2" />
+                <path d={bodyPath} fill="none" stroke="#0284c7" strokeWidth="1.2" strokeLinejoin="round" />
+              </svg>
+
+              {/* Capa principal DEXA X-Ray */}
+              <svg
+                viewBox="0 0 180 240"
+                className="w-full h-full drop-shadow-[0_0_16px_rgba(56,189,248,0.25)]"
+                style={{ transform: 'translateZ(4px)' }}
+                role="img"
+                aria-label="Radiografía visual 360 de composición corporal"
+              >
+                <defs>
+                  <linearGradient id="xrayBodyFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#38bdf8" stopOpacity={focusZone === 'weight' ? '0.28' : '0.16'} />
+                    <stop offset="50%" stopColor="#0284c7" stopOpacity="0.10" />
+                    <stop offset="100%" stopColor="#10b981" stopOpacity={focusZone === 'muscle' ? '0.24' : '0.14'} />
+                  </linearGradient>
+                  <linearGradient id="xrayStroke" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.95" />
+                    <stop offset="55%" stopColor="#38bdf8" stopOpacity="0.88" />
+                    <stop offset="100%" stopColor="#34d399" stopOpacity="0.92" />
+                  </linearGradient>
+                  <radialGradient id="coreVisceralGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor={visceralColor} stopOpacity={focusZone === 'visceral' ? '0.85' : '0.55'} />
+                    <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+                  </radialGradient>
+                </defs>
+
+                {/* Head & Athletic Lean Body */}
+                <ellipse
+                  cx="90"
+                  cy="23"
+                  rx={gender === 'female' ? 10.5 : 11}
+                  ry={gender === 'female' ? 12.5 : 13}
+                  fill="url(#xrayBodyFill)"
+                  stroke="url(#xrayStroke)"
+                  strokeWidth="1.5"
+                />
+                <path
+                  d={bodyPath}
+                  fill="url(#xrayBodyFill)"
+                  stroke={focusZone === 'fat' ? '#c084fc' : 'url(#xrayStroke)'}
+                  strokeWidth={focusZone === 'fat' ? '2.1' : '1.5'}
+                  strokeLinejoin="round"
+                />
+
+                {/* Muscle Focus Highlight (Hombros / Brazos / Piernas) */}
+                {focusZone === 'muscle' && (
+                  <g fill="none" stroke="#34d399" strokeWidth="2.4" strokeOpacity="0.85" strokeLinecap="round">
+                    <path d="M 55 60 Q 62 72 60 88" />
+                    <path d="M 125 60 Q 118 72 120 88" />
+                    <path d="M 73 145 L 75 186" />
+                    <path d="M 107 145 L 105 186" />
+                  </g>
+                )}
+
+                {/* Internal X-Ray Skeletal Wireframe */}
+                <path d="M 65 55 Q 90 60 115 55" fill="none" stroke="#bae6fd" strokeOpacity="0.48" strokeWidth="1.2" strokeLinecap="round" />
+                <line x1="90" y1="42" x2="90" y2="122" stroke="#bae6fd" strokeOpacity="0.44" strokeWidth="1.4" strokeDasharray="2 3" />
+                <path d="M 73 66 Q 90 69 107 66" fill="none" stroke="#7dd3fc" strokeOpacity="0.34" strokeWidth="1" strokeLinecap="round" />
+                <path d="M 72 74 Q 90 77 108 74" fill="none" stroke="#7dd3fc" strokeOpacity="0.34" strokeWidth="1" strokeLinecap="round" />
+                <path d="M 74 82 Q 90 85 106 82" fill="none" stroke="#7dd3fc" strokeOpacity="0.28" strokeWidth="1" strokeLinecap="round" />
+                <path d="M 77 90 Q 90 92 103 90" fill="none" stroke="#7dd3fc" strokeOpacity="0.24" strokeWidth="1" strokeLinecap="round" />
+
+                {/* Visceral Core Glow */}
+                <ellipse cx="90" cy="107" rx={focusZone === 'visceral' ? 22 : 17} ry={focusZone === 'visceral' ? 16 : 12} fill="url(#coreVisceralGlow)" />
+
+                {/* Telemetry Callout Nodes */}
+                <circle cx="60" cy="65" r={focusZone === 'muscle' ? 4 : 2.8} fill="#34d399" />
+                <circle cx="90" cy="107" r={focusZone === 'visceral' ? 4.5 : 3.2} fill={visceralColor} />
+                <circle cx="107" cy="126" r={focusZone === 'fat' ? 4 : 2.8} fill="#c084fc" />
+              </svg>
+            </div>
+
+            {/* Central IMC readout cleanly integrated on scanner base */}
+            <div className="absolute -bottom-1 px-2.5 py-0.5 rounded-lg bg-neutral-950/90 border border-neutral-800 text-xs font-mono text-neutral-200 whitespace-nowrap pointer-events-none">
               {hasData ? `IMC ${bmi} · ${bmiCategory}` : 'Sin escaneo'}
             </div>
           </div>
@@ -224,8 +329,15 @@ export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
 
         {/* Columna Derecha: Grasa Corporal & Visceral */}
         <div className="sm:col-span-4 grid grid-cols-2 sm:grid-cols-1 gap-2.5">
-          {/* Grasa Corporal */}
-          <div className="p-3 rounded-2xl bg-neutral-900/90 border border-neutral-800 space-y-1">
+          <button
+            type="button"
+            onClick={() => toggleZone('fat')}
+            className={`text-left p-3 rounded-2xl border transition-colors space-y-1 ${
+              focusZone === 'fat'
+                ? 'bg-purple-950/50 border-purple-500/60'
+                : 'bg-neutral-900/90 border-neutral-800 hover:border-purple-500/30'
+            }`}
+          >
             <div className="flex items-center justify-between gap-1 text-xs text-neutral-400">
               <span className="inline-flex items-center gap-1.5 font-medium text-purple-300">
                 <Flame className="w-3.5 h-3.5 shrink-0" />
@@ -241,10 +353,17 @@ export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
               {hasData ? `${bodyFatPct}` : '--'}
               <span className="text-xs text-purple-300 font-normal ml-1">%</span>
             </div>
-          </div>
+          </button>
 
-          {/* Grasa Visceral */}
-          <div className="p-3 rounded-2xl bg-neutral-900/90 border border-neutral-800 space-y-1">
+          <button
+            type="button"
+            onClick={() => toggleZone('visceral')}
+            className={`text-left p-3 rounded-2xl border transition-colors space-y-1 ${
+              focusZone === 'visceral'
+                ? 'bg-amber-950/40 border-amber-500/60'
+                : 'bg-neutral-900/90 border-neutral-800 hover:border-amber-500/30'
+            }`}
+          >
             <div className="flex items-center justify-between gap-1 text-xs text-neutral-400">
               <span className="inline-flex items-center gap-1.5 font-medium text-amber-300">
                 <Activity className="w-3.5 h-3.5 shrink-0" />
@@ -259,7 +378,7 @@ export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
             <div className="text-2xl font-extrabold text-white font-mono tabular-nums">
               {hasData ? `Nv. ${visceral}` : '--'}
             </div>
-          </div>
+          </button>
         </div>
       </div>
     </div>

@@ -254,6 +254,7 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
   }, [resolvedStrengthPillars]);
 
   const [selectedWodExerciseId, setSelectedWodExerciseId] = React.useState<string>('');
+  const [showAllStrength, setShowAllStrength] = React.useState<boolean>(false);
   const activeWodExercise = React.useMemo(() => {
     if (validWodExercises.length === 0) return null;
     return validWodExercises.find(e => e.exerciseId === selectedWodExerciseId) || validWodExercises[0];
@@ -679,7 +680,7 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
           </div>
         ) : (
           <div className="space-y-2.5">
-            {resolvedStrengthPillars.slice(0, 5).map(({ record: rec }) => {
+            {(showAllStrength ? resolvedStrengthPillars : resolvedStrengthPillars.slice(0, 3)).map(({ record: rec }) => {
               const effective1RM = getEffectiveStrength1RMKg(rec);
               const barPct = rec.status === 'na' || rec.status === 'np' ? 0 : Math.max(12, Math.round((effective1RM / maxStrengthInList) * 100));
               return (
@@ -711,14 +712,28 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={() => onNavigateTab('tests')}
-          className="w-full min-h-[42px] text-xs font-semibold text-blue-400 hover:text-blue-300 pt-1 inline-flex items-center justify-center gap-1"
-        >
-          <span>Ver detalle de fuerza y cardio</span>
-          <ChevronRight className="w-4 h-4" />
-        </button>
+        <div className="flex items-center justify-between gap-2 pt-1">
+          {resolvedStrengthPillars.length > 3 ? (
+            <button
+              type="button"
+              onClick={() => setShowAllStrength(prev => !prev)}
+              className="min-h-[40px] px-3 text-xs font-semibold text-neutral-300 hover:text-white rounded-xl bg-neutral-950/70 border border-neutral-800"
+            >
+              {showAllStrength ? 'Ver menos' : `Ver las ${resolvedStrengthPillars.length} pruebas`}
+            </button>
+          ) : (
+            <span />
+          )}
+
+          <button
+            type="button"
+            onClick={() => onNavigateTab('tests')}
+            className="min-h-[40px] text-xs font-semibold text-blue-400 hover:text-blue-300 inline-flex items-center gap-1"
+          >
+            <span>Detalle fuerza y cardio</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* 5. TRANSFORMACIÓN TOTAL + SEMÁFORO VISUAL COMPACTO */}

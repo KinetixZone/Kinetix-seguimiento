@@ -352,16 +352,6 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
 
           {/* Quick Actions for Coach & Athlete */}
           <div className="flex items-center gap-2">
-            {isStaff && (
-              <button
-                onClick={() => setShowSendNotificationModal(true)}
-                className="px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm active:scale-95"
-                title="Emitir avisos y alertas a los alumnos"
-              >
-                <Bell className="w-3.5 h-3.5 text-blue-400" />
-                <span>Mandar Avisos</span>
-              </button>
-            )}
 
             <button
               onClick={() => setShowShareStoryModal(true)}
@@ -382,7 +372,8 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
         </div>
       </div>
 
-      {/* UNIVERSAL BREADCRUMB & BACK / HOME NAVIGATION BAR (Visible on mobile & desktop) */}
+      {/* UNIVERSAL BREADCRUMB & BACK / HOME NAVIGATION BAR (Solo al navegar fuera de Inicio o inspeccionar alumno) */}
+      {(currentTab !== 'dashboard' || Boolean(inspectedAthlete)) && (
       <div className="sticky top-0 z-30 bg-neutral-900/95 backdrop-blur-md border-b border-neutral-800/80 px-3 sm:px-6 py-2 shadow-sm">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
           {/* Left: Volver a pantalla anterior + Ir al Inicio + Breadcrumb */}
@@ -459,6 +450,7 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* MAIN VIEW CONTENT CONTAINER (Con espacio inferior amplio para la barra móvil y safe-area) */}
       <main className="flex-1 max-w-6xl w-full mx-auto pb-28 sm:pb-24 md:pb-8 pt-2 overflow-x-hidden min-w-0">

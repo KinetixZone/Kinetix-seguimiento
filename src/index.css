@@ -65,6 +65,45 @@
   background: rgba(148, 163, 184, 0.6);
 }
 
+@keyframes kinetixBodySpin {
+  0% {
+    transform: rotateY(0deg);
+  }
+  100% {
+    transform: rotateY(360deg);
+  }
+}
+
+@keyframes kinetixScanSweep {
+  0% {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  88% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(215px);
+    opacity: 0;
+  }
+}
+
+.kinetix-3d-stage {
+  perspective: 820px;
+}
+
+.kinetix-3d-spin {
+  transform-style: preserve-3d;
+  animation: kinetixBodySpin 14s linear infinite;
+}
+
+.kinetix-scan-beam {
+  animation: kinetixScanSweep 3.4s ease-in-out infinite;
+}
+
 @media print {
   @page {
     margin: 12mm 15mm;
