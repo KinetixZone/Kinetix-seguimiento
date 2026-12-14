@@ -1,27 +1,24 @@
 import React from 'react';
 import { UserProfile, BodyCompositionRecord, PhysicalEvaluationRecord } from '../../types';
 import { getPaymentGroup } from '../../utils/paymentColorCodes';
-import { 
-  TrendingUp, 
-  Activity, 
-  Dumbbell, 
-  Heart, 
-  Calendar, 
-  AlertCircle, 
-  ChevronRight, 
-  Award, 
-  ShieldCheck, 
+import { BodyScanSilhouette } from '../common/BodyScanSilhouette';
+import {
+  TrendingUp,
+  Activity,
+  Dumbbell,
+  Heart,
+  ChevronRight,
+  Award,
+  ShieldCheck,
   Scale,
-  Share2,
   Instagram,
   CreditCard,
   Flame,
   ShieldAlert,
   TrendingDown,
-  Zap,
   FileSpreadsheet,
-  Clock,
-  Calculator
+  Calculator,
+  Timer,
 } from 'lucide-react';
 
 interface AthleteDashboardProps {
@@ -74,7 +71,6 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
     }
     const latestTs = new Date(latest.recordedAt).getTime();
     const thirtyDaysAgoTs = latestTs - 30 * 24 * 60 * 60 * 1000;
-    // Pick record inside 30-day window (earliest in window) or fallback to immediate previous record
     const inMonthWindow = sortedBodyComps.slice(0, -1).filter(r => new Date(r.recordedAt).getTime() >= thirtyDaysAgoTs);
     const baseline = inMonthWindow.length > 0 ? inMonthWindow[0] : sortedBodyComps[sortedBodyComps.length - 2];
     const diffKg = Number((latest.weightKg - baseline.weightKg).toFixed(1));
@@ -150,8 +146,7 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
     };
   }, [sortedEvals]);
 
-  // The warning banner ONLY triggers when 15 days or less remain (15 to 0 days)
-  const isExpiringSoon = currentUser.role !== 'staff' && 
+  const isExpiringSoon = currentUser.role !== 'staff' &&
     currentUser.membership.status !== 'suspended' &&
     (currentUser.membership.status === 'expiring_soon' || (daysRemaining <= 15 && daysRemaining >= 0));
 
@@ -176,20 +171,20 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
     const buildStatus = (label: string, dateStr?: string | null, tab: 'body' | 'tests' = 'tests') => {
       const d = daysSince(dateStr);
       if (d === null) {
-        return { label, days: null as number | null, state: 'pending' as const, note: 'Pendiente con tu Coach', pct: 18, tab };
+        return { label, days: null as number | null, state: 'pending' as const, note: 'Pendiente', pct: 18, tab };
       }
       if (d <= 35) {
-        return { label, days: d, state: 'fresh' as const, note: d === 0 ? 'Hoy' : `Hace ${d} días`, pct: 100, tab };
+        return { label, days: d, state: 'fresh' as const, note: d === 0 ? 'Hoy' : `Hace ${d}d`, pct: 100, tab };
       }
       if (d <= 60) {
-        return { label, days: d, state: 'due' as const, note: `Hace ${d} días`, pct: 62, tab };
+        return { label, days: d, state: 'due' as const, note: `Hace ${d}d`, pct: 62, tab };
       }
-      return { label, days: d, state: 'overdue' as const, note: `Hace ${d} días`, pct: 34, tab };
+      return { label, days: d, state: 'overdue' as const, note: `Hace ${d}d`, pct: 34, tab };
     };
     return [
       buildStatus('Composición', latestBodyDate, 'body'),
       buildStatus('Fuerza 1RM', latestStrengthDate, 'tests'),
-      buildStatus('Cardio / Cooper', latestAerobicEval?.evaluationDate || null, 'tests'),
+      buildStatus('Cardio', latestAerobicEval?.evaluationDate || null, 'tests'),
     ];
   }, [latestBodyDate, latestStrengthDate, latestAerobicEval]);
 
@@ -210,9 +205,7 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
       : 0;
     const muscleKgDelta = hasBodyCompHistory ? Number((lastMuscleKg - firstMuscleKg).toFixed(1)) : null;
 
-    // Strength delta comparing earliest valid appearance of each exercise vs latest resolved pillar
     let strengthDeltaKg: number | null = null;
-    let strengthImprovedCount = 0;
     if (sortedEvals.length >= 2 && resolvedStrengthPillars.length > 0) {
       const earliestByExercise = new Map<string, { val: number; date: string }>();
       sortedEvals.forEach(ev => {
@@ -232,7 +225,6 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
         if (first && currentVal > 0 && first.date !== evaluationDate) {
           deltaSum += currentVal - first.val;
           compared += 1;
-          if (currentVal > first.val) strengthImprovedCount += 1;
         }
       });
       if (compared > 0) {
@@ -247,11 +239,10 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
       bodyFatDelta,
       muscleKgDelta,
       strengthDeltaKg,
-      strengthImprovedCount,
     };
   }, [sortedBodyComps, sortedEvals, resolvedStrengthPillars]);
 
-  // 4. Interactive WOD 1RM % Calculator (100% client-side)
+  // 4. Interactive Training 1RM % Calculator (100% client-side)
   const validWodExercises = React.useMemo(() => {
     return resolvedStrengthPillars
       .map(p => ({
@@ -268,50 +259,58 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
     return validWodExercises.find(e => e.exerciseId === selectedWodExerciseId) || validWodExercises[0];
   }, [validWodExercises, selectedWodExerciseId]);
 
+  const maxStrengthInList = React.useMemo(() => {
+    const vals = resolvedStrengthPillars
+      .filter(p => p.record.status !== 'na' && p.record.status !== 'np')
+      .map(p => getEffectiveStrength1RMKg(p.record));
+    return Math.max(...vals, 1);
+  }, [resolvedStrengthPillars]);
+
   return (
-    <div className="space-y-4 pb-20 px-4 pt-2">
-      {/* Top Welcome & Month Kicker */}
-      <div className="flex items-center justify-between">
-        <div>
-          <span className="text-[11px] font-medium text-blue-400 uppercase tracking-wider">
-            Mes Actual · {displayMonth}
-          </span>
-          <h2 className="text-xl font-bold text-white font-brand">
-            {currentUser.name}
-          </h2>
+    <div className="space-y-4 pb-24 px-4 pt-2 max-w-5xl mx-auto">
+      {/* Cabecera limpia con botones táctiles cómodos */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-xs font-medium text-blue-400 truncate">{displayMonth}</div>
+          <h2 className="text-xl sm:text-2xl font-bold text-white font-brand truncate">{currentUser.name}</h2>
         </div>
-        <div className="flex items-center gap-1.5">
+
+        <div className="flex items-center gap-2 shrink-0">
           {onOpenShareStory && (
             <button
+              type="button"
               onClick={onOpenShareStory}
-              className="text-[11px] font-medium text-white bg-gradient-to-r from-blue-600 to-red-600 hover:opacity-90 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all shadow-sm shadow-blue-500/20 active:scale-95"
-              title="Crear historia para Instagram o WhatsApp"
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-red-600 hover:opacity-90 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity active:scale-95"
+              title="Compartir historia"
             >
-              <Instagram className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Compartir</span>
+              <Instagram className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Historia</span>
             </button>
           )}
           {onOpenExcelExport && (
             <button
+              type="button"
               onClick={onOpenExcelExport}
-              className="text-[11px] font-medium text-emerald-300 bg-emerald-950/70 border border-emerald-700/60 hover:border-emerald-500 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors active:scale-95"
-              title="Descargar mi progreso mensual o anual en Excel"
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-950/80 border border-emerald-700/60 hover:border-emerald-500 text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors active:scale-95"
+              title="Descargar Excel"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Excel</span>
+              <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="hidden sm:inline">Excel</span>
             </button>
           )}
           <button
+            type="button"
             onClick={onOpenReport}
-            className="text-[11px] font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 hover:border-red-500/50 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors"
+            className="min-h-[40px] px-3 py-2 rounded-xl bg-neutral-900 border border-neutral-800 hover:border-red-500/50 text-neutral-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors active:scale-95"
+            title="Ver ficha completa"
           >
-            <Award className="w-3.5 h-3.5 text-red-500" />
+            <Award className="w-4 h-4 text-red-500 shrink-0" />
             <span>Ficha</span>
           </button>
         </div>
       </div>
 
-      {/* Year-End / Prior-Year Athlete Backup Reminder */}
+      {/* Respaldo anual compacto (solo si hay año previo o fin de año) */}
       {onOpenExcelExport && currentUser.role !== 'staff' && (() => {
         const now = new Date();
         const curYear = String(now.getFullYear());
@@ -321,17 +320,15 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
           sortedEvals.some(e => e.evaluationDate && e.evaluationDate.slice(0, 4) < curYear);
         if (!isYearEndWindow && !hasPriorYearData) return null;
         return (
-          <div className="p-3 rounded-2xl bg-emerald-950/40 border border-emerald-700/50 flex items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 min-w-0">
+          <div className="p-3 rounded-2xl bg-emerald-950/35 border border-emerald-700/50 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
               <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="text-[11px] text-emerald-100 leading-snug">
-                <strong>Respalda tu año:</strong> Descarga tu historial completo de pesajes y 1RM en Excel antes del cierre anual.
-              </span>
+              <span className="text-xs text-emerald-100 truncate">Respaldo anual Excel disponible</span>
             </div>
             <button
               type="button"
               onClick={onOpenExcelExport}
-              className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold shrink-0 active:scale-95"
+              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shrink-0 active:scale-95"
             >
               Descargar
             </button>
@@ -339,432 +336,171 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
         );
       })()}
 
-      {/* Paused Access Alert Banner */}
+      {/* Alerta de acceso pausado */}
       {isSuspended && (
-        <div className="p-3.5 rounded-2xl bg-red-950/90 border border-red-800 flex items-center justify-between text-xs text-red-200 shadow-xl shadow-red-950/50">
-          <div className="flex items-center gap-2.5">
+        <div className="p-3.5 rounded-2xl bg-red-950/90 border border-red-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <ShieldAlert className="w-5 h-5 text-red-400 shrink-0" />
-            <div>
-              <strong className="block text-white font-bold">ACCESO PAUSADO POR EL STAFF</strong>
-              <span className="text-[11px] text-red-300/90">Tu membresía se encuentra pausada. Contacta a Coach Jorge para reactivar tu acceso y reservas.</span>
+            <div className="min-w-0">
+              <strong className="block text-sm text-white">Acceso pausado</strong>
+              <span className="text-xs text-red-200 block truncate">Contacta a Staff para reactivar</span>
             </div>
           </div>
           <button
+            type="button"
             onClick={() => onNavigateTab('membership')}
-            className="px-2.5 py-1 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs whitespace-nowrap active:scale-95 transition-all"
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold text-xs shrink-0"
           >
-            Ver Detalle
+            Ver
           </button>
         </div>
       )}
 
-      {/* PERMANENT PAYMENT DUE DATE WIDGET (Solo para atletas; Staff/Coaches cuentan con Acceso Permanente Ilimitado sin fecha de corte) */}
+      {/* Membresía / Acceso en 1 fila clara */}
       {currentUser.role === 'staff' ? (
-        <div className="p-3.5 rounded-2xl border bg-gradient-to-r from-neutral-900 via-neutral-900 to-red-950/40 border-neutral-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-red-600/20 text-red-400 border border-red-500/30 flex items-center justify-center shrink-0">
+        <div className="p-3.5 rounded-2xl bg-neutral-900/90 border border-neutral-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-red-600/20 text-red-400 border border-red-500/30 flex items-center justify-center shrink-0">
               <ShieldCheck className="w-4 h-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                <span>Acceso Maestro Staff & Coach</span>
-                <span className="text-[10px] bg-red-950 text-red-400 border border-red-800 px-2 py-0.5 rounded-full font-mono font-semibold">
-                  Ilimitado
-                </span>
-              </div>
-              <div className="text-[10px] text-neutral-400 flex items-center gap-1.5 flex-wrap mt-0.5">
-                <span className="text-emerald-400 font-medium">✓ Sin fecha de corte ni cobros</span>
-                <span>·</span>
-                <span className="text-neutral-300">Cuenta Permanente Kinetix</span>
-              </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-white truncate">Acceso Staff & Coach</div>
+              <div className="text-xs text-emerald-400 truncate">Cuenta permanente · Sin cobros</div>
             </div>
           </div>
           <button
+            type="button"
             onClick={() => onNavigateTab('staff')}
-            className="text-[10px] font-bold text-red-400 hover:text-red-300 bg-red-950/80 border border-red-800/80 px-2.5 py-1.5 rounded-xl transition-colors shrink-0 shadow"
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-red-950/80 border border-red-800/80 text-red-300 hover:text-white text-xs font-semibold shrink-0 whitespace-nowrap"
           >
-            Panel Staff &rarr;
+            Panel Staff →
           </button>
         </div>
       ) : (
-        <div className={`p-3.5 rounded-2xl border transition-all ${
-          isSuspended
-            ? 'bg-red-950/60 border-red-800/80'
-            : isExpiringSoon
-            ? 'bg-amber-950/60 border-amber-800/70'
-            : 'bg-neutral-900/90 border-neutral-800 hover:border-blue-500/40'
-        }`}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+        <button
+          type="button"
+          onClick={() => onNavigateTab('membership')}
+          className={`w-full text-left p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-colors ${
+            isSuspended
+              ? 'bg-red-950/60 border-red-800/80'
+              : isExpiringSoon
+              ? 'bg-amber-950/60 border-amber-800/70'
+              : 'bg-neutral-900/90 border-neutral-800 hover:border-blue-500/40'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                 isSuspended
                   ? 'bg-red-500/20 text-red-400'
                   : isExpiringSoon
                   ? 'bg-amber-500/20 text-amber-400'
                   : 'bg-blue-500/20 text-blue-400'
-              }`}>
-                <CreditCard className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                  <span>Tu Próxima Fecha de Pago:</span>
-                  <span className={`font-mono ${
-                    isSuspended ? 'text-red-400' : isExpiringSoon ? 'text-amber-400' : 'text-blue-400 font-extrabold'
-                  }`}>
-                    {currentUser.membership.expiryDate}
-                  </span>
-                </div>
-                <div className="text-[10px] text-neutral-400 flex items-center gap-1.5 flex-wrap mt-0.5">
-                  <span>Plan: <strong className="text-neutral-200">{currentUser.membership.planName}</strong></span>
-                  <span>·</span>
-                  {(() => {
-                    const pg = getPaymentGroup(currentUser.membership.billingDayOfMonth);
-                    return (
-                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 ${pg.badgeBg} ${pg.badgeBorder} ${pg.badgeText}`}>
-                        <span>{pg.dotEmoji}</span>
-                        <span>{pg.label}</span>
-                      </span>
-                    );
-                  })()}
-                </div>
-                <div className="flex items-center gap-1.5 mt-1">
-                  {currentUser.membership.hasNutritionPlan && (
-                    <span className="text-[9px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-1.5 py-0.2 rounded font-medium">
-                      🥗 Plan Nutricional
-                    </span>
-                  )}
-                  {currentUser.membership.personalCoach && (
-                    <span className="text-[9px] bg-red-500/20 text-red-400 border border-red-500/30 px-1.5 py-0.2 rounded font-medium">
-                      🏋️ {currentUser.membership.personalCoach}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="text-right shrink-0">
-              <div className={`text-xs font-mono font-bold ${
-                isSuspended 
-                  ? 'text-red-400' 
-                  : isExpiringSoon 
-                  ? 'text-amber-400' 
-                  : 'text-emerald-400'
-              }`}>
-                {isSuspended
-                  ? 'SUSPENDIDA'
-                  : currentUser.membership.daysUntilExpiry > 0
-                  ? `${currentUser.membership.daysUntilExpiry} días restantes`
-                  : 'En período de gracia'}
-              </div>
-              <button
-                onClick={() => onNavigateTab('membership')}
-                className="text-[10px] text-blue-400 hover:text-blue-300 font-medium block"
-              >
-                Ver estado &rarr;
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Banner when user has no body composition records yet */}
-      {!latestBodyComp && (
-        <div className="p-4 rounded-2xl bg-blue-950/40 border border-blue-500/30 flex items-center justify-between gap-3 animate-fade-in">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-blue-600/20 text-blue-400 border border-blue-500/40 flex items-center justify-center shrink-0">
-              <Scale className="w-4 h-4 text-blue-400" />
-            </div>
-            <div>
-              <strong className="text-xs text-white block">Inicia tu primer registro</strong>
-              <span className="text-[11px] text-neutral-400 block">Registra tu peso y grasa visceral (Báscula Renpho) para activar tus métricas</span>
-            </div>
-          </div>
-          <button
-            onClick={() => onNavigateTab('body')}
-            className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shrink-0 shadow-md transition-all active:scale-95"
-          >
-            Registrar
-          </button>
-        </div>
-      )}
-
-      {/* Passive Consistency Reminder (0 Supabase write cost) */}
-      {daysSinceWeighIn !== null && (
-        <div
-          onClick={() => onNavigateTab('body')}
-          className={`p-3 rounded-2xl border flex items-center justify-between gap-2.5 cursor-pointer transition-all active:scale-[0.99] ${
-            daysSinceWeighIn >= 25
-              ? 'bg-amber-950/35 border-amber-500/35 hover:border-amber-400/60'
-              : 'bg-neutral-900/70 border-neutral-800 hover:border-blue-500/40'
-          }`}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
-              daysSinceWeighIn >= 25
-                ? 'bg-amber-500/15 border-amber-500/35 text-amber-400'
-                : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-            }`}>
-              <Clock className="w-4 h-4" />
+              }`}
+            >
+              <CreditCard className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <span className="text-xs font-bold text-white block truncate">
-                {daysSinceWeighIn === 0
-                  ? '¡Pesaje registrado hoy!'
-                  : daysSinceWeighIn >= 25
-                  ? `Último pesaje hace ${daysSinceWeighIn} días — ¡toca revisarte esta semana!`
-                  : `Constancia al día · Último pesaje hace ${daysSinceWeighIn} ${daysSinceWeighIn === 1 ? 'día' : 'días'}`}
-              </span>
-              <span className="text-[10px] text-neutral-400 block truncate">
-                {daysSinceWeighIn >= 25
-                  ? 'Mantén tu control mensual Renpho sin perder el ritmo'
-                  : 'Registro mensual de bioimpedancia activo'}
-              </span>
+              <div className="text-sm font-bold text-white truncate">
+                Corte: <span className="font-mono text-blue-400">{currentUser.membership.expiryDate}</span>
+              </div>
+              <div className="text-xs text-neutral-400 truncate">
+                {currentUser.membership.planName} · {getPaymentGroup(currentUser.membership.billingDayOfMonth).dotEmoji}{' '}
+                {getPaymentGroup(currentUser.membership.billingDayOfMonth).label}
+                {currentUser.membership.hasNutritionPlan ? ' · 🥗 Nutrición' : ''}
+                {currentUser.membership.personalCoach ? ` · ${currentUser.membership.personalCoach}` : ''}
+              </div>
             </div>
           </div>
-          <span className={`text-[10px] font-bold shrink-0 ${daysSinceWeighIn >= 25 ? 'text-amber-300' : 'text-blue-400'}`}>
-            {daysSinceWeighIn >= 25 ? 'Pesarme →' : 'Historial →'}
-          </span>
-        </div>
+
+          <div className="text-right shrink-0">
+            <div
+              className={`text-xs font-mono font-bold whitespace-nowrap ${
+                isSuspended ? 'text-red-400' : isExpiringSoon ? 'text-amber-400' : 'text-emerald-400'
+              }`}
+            >
+              {isSuspended
+                ? 'Pausada'
+                : currentUser.membership.daysUntilExpiry > 0
+                ? `${currentUser.membership.daysUntilExpiry} días`
+                : 'Gracia'}
+            </div>
+            <span className="text-xs text-blue-400 inline-flex items-center gap-0.5">
+              <span>Estado</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </span>
+          </div>
+        </button>
       )}
 
-      {/* Dynamic Quick Stats: Progreso % del Último Mes (Peso & Carga Levantada) */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between px-0.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
-            <Zap className="w-3 h-3 text-amber-400" />
-            <span>Quick Stats · Progreso Último Mes</span>
-          </span>
-          <span className="text-[10px] text-neutral-500 font-mono">Variación %</span>
-        </div>
+      {/* 1. RADIOGRAFÍA CORPORAL VISUAL (Peso + Δ30d + Músculo + Grasa + Visceral + IMC + Constancia) */}
+      <BodyScanSilhouette
+        gender={currentUser.gender}
+        heightCm={currentUser.heightCm}
+        latestRecord={latestBodyComp}
+        weightDiffKg={weightQuickStat.diffKg}
+        weightPct={weightQuickStat.pct}
+        hasWeightComparison={weightQuickStat.hasComparison}
+        daysSinceWeighIn={daysSinceWeighIn}
+        onAction={() => onNavigateTab('body')}
+        actionLabel={latestBodyComp ? 'Pesar / Ver' : 'Registrar'}
+      />
 
-        <div className="grid grid-cols-2 gap-2.5">
-          {/* Quick Stat 1: Progreso de Peso */}
-          <button
-            type="button"
-            onClick={() => onNavigateTab('body')}
-            className="text-left p-3.5 rounded-2xl bg-gradient-to-br from-blue-950/60 via-neutral-900/95 to-cyan-950/35 border border-blue-500/25 hover:border-blue-400/50 transition-all shadow-md active:scale-[0.98] space-y-2 relative overflow-hidden"
-          >
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] font-semibold text-blue-200 flex items-center gap-1">
-                <Scale className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                <span>Peso (30d)</span>
-              </span>
-              {weightQuickStat.hasComparison ? (
-                <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold flex items-center gap-0.5 ${
-                  weightQuickStat.pct < 0
-                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                    : weightQuickStat.pct > 0
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                    : 'bg-neutral-800 text-neutral-300 border border-neutral-700'
-                }`}>
-                  {weightQuickStat.pct < 0 ? (
-                    <TrendingDown className="w-2.5 h-2.5" />
-                  ) : weightQuickStat.pct > 0 ? (
-                    <TrendingUp className="w-2.5 h-2.5" />
-                  ) : null}
-                  <span>{weightQuickStat.pct > 0 ? `+${weightQuickStat.pct}%` : `${weightQuickStat.pct}%`}</span>
-                </span>
-              ) : (
-                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-mono bg-blue-500/15 text-blue-300 border border-blue-500/25">
-                  {weightQuickStat.hasData ? 'Base' : 'Nuevo'}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-baseline justify-between gap-1">
-              <span className="text-xl font-extrabold text-white font-mono tabular-nums">
-                {weightQuickStat.hasData ? `${weightQuickStat.currentKg} kg` : '--'}
-              </span>
-              {weightQuickStat.hasComparison && (
-                <span className="text-[10px] font-mono text-neutral-300">
-                  {weightQuickStat.diffKg > 0 ? `+${weightQuickStat.diffKg}` : weightQuickStat.diffKg} kg
-                </span>
-              )}
-            </div>
-
-            {/* Subtle visual bar */}
-            <div className="space-y-1">
-              <div className="h-1.5 w-full rounded-full bg-neutral-950/80 overflow-hidden border border-neutral-800/80">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 transition-all duration-500"
-                  style={{
-                    width: weightQuickStat.hasComparison
-                      ? `${Math.min(100, Math.max(18, 50 + Math.abs(weightQuickStat.pct) * 6))}%`
-                      : weightQuickStat.hasData
-                      ? '45%'
-                      : '12%',
-                  }}
-                />
-              </div>
-              <span className="text-[9px] text-neutral-400 block truncate">
-                {weightQuickStat.hasComparison
-                  ? `vs ${weightQuickStat.prevDate}`
-                  : weightQuickStat.hasData
-                  ? '1 pesaje registrado'
-                  : 'Registra tu peso'}
-              </span>
-            </div>
-          </button>
-
-          {/* Quick Stat 2: Progreso de Carga Levantada (1RM) */}
-          <button
-            type="button"
-            onClick={() => onNavigateTab('tests')}
-            className="text-left p-3.5 rounded-2xl bg-gradient-to-br from-emerald-950/55 via-neutral-900/95 to-amber-950/30 border border-emerald-500/25 hover:border-emerald-400/50 transition-all shadow-md active:scale-[0.98] space-y-2 relative overflow-hidden"
-          >
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] font-semibold text-emerald-200 flex items-center gap-1">
-                <Dumbbell className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>Carga 1RM</span>
-              </span>
-              {loadQuickStat.hasComparison ? (
-                <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold flex items-center gap-0.5 ${
-                  loadQuickStat.pct >= 0
-                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                    : 'bg-red-500/20 text-red-300 border border-red-500/30'
-                }`}>
-                  {loadQuickStat.pct >= 0 ? (
-                    <TrendingUp className="w-2.5 h-2.5" />
-                  ) : (
-                    <TrendingDown className="w-2.5 h-2.5" />
-                  )}
-                  <span>{loadQuickStat.pct > 0 ? `+${loadQuickStat.pct}%` : `${loadQuickStat.pct}%`}</span>
-                </span>
-              ) : (
-                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
-                  {loadQuickStat.hasData ? 'Base' : 'Pend.'}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-baseline justify-between gap-1">
-              <span className="text-xl font-extrabold text-white font-mono tabular-nums">
-                {loadQuickStat.hasData ? `${loadQuickStat.currentLoad} kg` : '--'}
-              </span>
-              {loadQuickStat.hasComparison && (
-                <span className="text-[10px] font-mono text-emerald-300">
-                  {loadQuickStat.diffKg > 0 ? `+${loadQuickStat.diffKg}` : loadQuickStat.diffKg} kg
-                </span>
-              )}
-            </div>
-
-            {/* Subtle visual bar */}
-            <div className="space-y-1">
-              <div className="h-1.5 w-full rounded-full bg-neutral-950/80 overflow-hidden border border-neutral-800/80">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all duration-500"
-                  style={{
-                    width: loadQuickStat.hasComparison
-                      ? `${Math.min(100, Math.max(22, 55 + Math.abs(loadQuickStat.pct) * 3))}%`
-                      : loadQuickStat.hasData
-                      ? '50%'
-                      : '12%',
-                  }}
-                />
-              </div>
-              <span className="text-[9px] text-neutral-400 block truncate">
-                {loadQuickStat.hasComparison
-                  ? `vs ${loadQuickStat.prevDate}`
-                  : loadQuickStat.hasData
-                  ? 'Total 1RM acumulado'
-                  : 'Pendiente de evaluar'}
-              </span>
-            </div>
-          </button>
-        </div>
-      </div>
-
-      {/* Monthly Highlight Stat Cards (2x2 Grid) */}
-      <div className="grid grid-cols-2 gap-2.5">
-        {/* Weight & BMI Card */}
-        {/* Weight & BMI Card */}
-        <div 
-          onClick={() => onNavigateTab('body')}
-          className="p-3.5 rounded-2xl bg-neutral-900/80 border border-neutral-800 hover:border-blue-500/50 transition-all cursor-pointer space-y-1 relative group shadow-sm"
+      {/* 2. RESUMEN VISUAL DE FUERZA & CARDIO (2 tarjetas limpias con barra gráfica) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {/* Carga 1RM Total */}
+        <button
+          type="button"
+          onClick={() => onNavigateTab('tests')}
+          className="text-left p-4 rounded-2xl bg-neutral-900/90 border border-neutral-800 hover:border-emerald-500/40 transition-colors space-y-2.5 active:scale-[0.99]"
         >
-          <div className="flex items-center justify-between text-neutral-400 text-xs">
-            <span className="flex items-center gap-1.5 font-medium">
-              <Scale className="w-3.5 h-3.5 text-blue-400" />
-              Peso Corporal
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-sm font-bold text-white">
+              <Dumbbell className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>Fuerza Total 1RM</span>
             </span>
-            <span className="text-[10px] text-blue-400 group-hover:text-blue-300 transition-colors font-semibold">
-              Editar &rarr;
-            </span>
-          </div>
-          <div className="flex items-baseline gap-1">
-            <span className="text-2xl font-extrabold text-white tracking-tight tabular-nums font-mono">
-              {latestBodyComp ? latestBodyComp.weightKg : '--'}
-            </span>
-            {latestBodyComp && <span className="text-xs text-neutral-400 font-mono">kg</span>}
-          </div>
-          <div className="text-[11px] text-neutral-400 flex items-center gap-1.5 pt-1">
-            {latestBodyComp ? (
-              <>
-                <span>IMC {latestBodyComp.bmi}</span>
-                <span>·</span>
-                <span className="text-blue-400 font-medium">{latestBodyComp.bmiCategory}</span>
-              </>
+            {loadQuickStat.hasComparison ? (
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-mono font-bold tabular-nums ${
+                  loadQuickStat.pct >= 0 ? 'text-emerald-400' : 'text-red-400'
+                }`}
+              >
+                {loadQuickStat.pct >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
+                <span>{loadQuickStat.pct > 0 ? `+${loadQuickStat.pct}%` : `${loadQuickStat.pct}%`}</span>
+              </span>
             ) : (
-              <span className="text-neutral-500">Toca para registrar</span>
-            )}
-          </div>
-        </div>
-
-        {/* Muscle Mass Card */}
-        <div 
-          onClick={() => onNavigateTab('body')}
-          className="p-3.5 rounded-2xl bg-neutral-900/80 border border-neutral-800 hover:border-emerald-500/50 transition-all cursor-pointer space-y-1 group shadow-sm"
-        >
-          <div className="flex items-center justify-between text-neutral-400 text-xs">
-            <span className="flex items-center gap-1.5 font-medium">
-              <Dumbbell className="w-3.5 h-3.5 text-emerald-400" />
-              Masa Muscular
-            </span>
-            <span className="text-[10px] text-emerald-400 group-hover:text-emerald-300 transition-colors font-semibold">
-              Renpho &rarr;
-            </span>
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-2xl font-extrabold text-white tracking-tight tabular-nums font-mono">
-              {latestBodyComp ? (latestBodyComp.muscleMassKg ? `${latestBodyComp.muscleMassKg}kg` : `${((latestBodyComp.weightKg * latestBodyComp.muscleMassPercent) / 100).toFixed(1)}kg`) : '--'}
-            </span>
-            {latestBodyComp && (
-              <span className="text-xs text-emerald-400 font-mono font-bold">
-                {latestBodyComp.muscleMassPercent}%
+              <span className="text-xs font-mono text-neutral-400">
+                {loadQuickStat.hasData ? 'Base' : 'Pendiente'}
               </span>
             )}
           </div>
-          <div className="text-[11px] text-neutral-400 pt-1 flex items-center justify-between">
-            <span>Visceral: {latestBodyComp ? `Nivel ${latestBodyComp.visceralFatLevel}` : '--'}</span>
-            <span className="text-[10px] text-neutral-500 font-mono">Báscula</span>
-          </div>
-        </div>
 
-        {/* Body Fat Card */}
-        <div 
-          onClick={() => onNavigateTab('body')}
-          className="p-3.5 rounded-2xl bg-neutral-900/80 border border-neutral-800 hover:border-neutral-700 transition-all cursor-pointer space-y-1 group"
-        >
-          <div className="flex items-center justify-between text-neutral-400 text-xs">
-            <span className="flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5 text-purple-400" />
-              Grasa Corporal
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-2xl font-extrabold text-white font-mono tabular-nums">
+              {loadQuickStat.hasData ? `${loadQuickStat.currentLoad} kg` : '--'}
             </span>
-            <span className="text-[10px] text-neutral-500 group-hover:text-purple-400 transition-colors">
-              Báscula &rarr;
-            </span>
+            {loadQuickStat.hasComparison && (
+              <span className="text-xs font-mono text-emerald-400 tabular-nums">
+                {loadQuickStat.diffKg > 0 ? `+${loadQuickStat.diffKg}` : loadQuickStat.diffKg} kg vs {loadQuickStat.prevDate.slice(5)}
+              </span>
+            )}
           </div>
-          <div className="flex items-baseline gap-1">
-            <span className="text-2xl font-extrabold text-white tracking-tight tabular-nums font-mono">
-              {latestBodyComp ? `${latestBodyComp.bodyFatPercent}%` : '--'}
-            </span>
-          </div>
-          <div className="text-[11px] text-neutral-400 pt-1">
-            <span>{latestBodyComp ? 'Medición oficial Renpho' : 'Sin registro de bioimpedancia'}</span>
-          </div>
-        </div>
 
-        {/* Cooper / Course Navette Aerobic Capacity Card */}
+          <div className="h-2 w-full rounded-full bg-neutral-950 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400"
+              style={{
+                width: loadQuickStat.hasComparison
+                  ? `${Math.min(100, Math.max(25, 55 + Math.abs(loadQuickStat.pct) * 3))}%`
+                  : loadQuickStat.hasData
+                  ? '55%'
+                  : '12%',
+              }}
+            />
+          </div>
+        </button>
+
+        {/* Cardio: Cooper / Course Navette / Vueltas */}
         {(() => {
           const isCooper2 = !!(latestAerobicEval?.cooperTest && (
             latestAerobicEval.cooperTest.variant === 'laps' ||
@@ -781,241 +517,108 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
 
           const isNA = latestAerobicEval?.cooperTest.status === 'na';
           const isNP = latestAerobicEval?.cooperTest.status === 'np';
-          const coachLabel = latestAerobicEval?.coachName ? `Evaluación ${latestAerobicEval.coachName}` : 'Evaluación Staff Kinetix';
+          const levelNum = latestAerobicEval?.cooperTest?.levelNumber || 0;
+          const distMeters = isNavette
+            ? latestAerobicEval?.cooperTest.navetteDistanceMeters || latestAerobicEval?.cooperTest.distanceMeters
+            : latestAerobicEval?.cooperTest.distanceMeters;
 
           return (
-            <div 
+            <button
+              type="button"
               onClick={() => onNavigateTab('tests')}
-              className="p-3.5 rounded-2xl bg-neutral-900/80 border border-neutral-800 hover:border-blue-500/40 transition-all cursor-pointer space-y-1 group"
+              className="text-left p-4 rounded-2xl bg-neutral-900/90 border border-neutral-800 hover:border-blue-500/40 transition-colors space-y-2.5 active:scale-[0.99]"
             >
-              <div className="flex items-center justify-between text-neutral-400 text-xs">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <Heart className="w-3.5 h-3.5 text-red-500" />
-                  {isCooper2 ? 'Cooper por Vueltas' : isNavette ? 'Course Navette' : 'Test de Cooper'}
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 text-sm font-bold text-white">
+                  <Heart className="w-4 h-4 text-red-500 shrink-0" />
+                  <span>{isCooper2 ? 'Cooper Vueltas' : isNavette ? 'Course Navette' : 'Test de Cooper'}</span>
                 </span>
-                <span className="text-[10px] text-amber-400 font-bold uppercase">
-                  {isNA ? 'No Aplica (NA)' : isNP ? 'No Presentada (NP)' : isCooper2 ? `${latestAerobicEval?.cooperTest.lapsCount || 0} Vueltas` : isNavette ? `Nivel ${latestAerobicEval?.cooperTest.levelNumber || 1} / 20` : (latestAerobicEval?.cooperTest.level ? `Nivel ${latestAerobicEval?.cooperTest.levelNumber || 1} / 20` : 'Sin evaluar')}
+                <span className="text-xs font-mono text-neutral-400">
+                  {latestAerobicEval ? formatRelativeEvalTime(latestAerobicEval.evaluationDate) : 'Sin evaluar'}
                 </span>
               </div>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl font-extrabold text-white tracking-tight tabular-nums font-brand">
-                  {isNA ? 'NA' : isNP ? 'NP' : isCooper2 ? `${latestAerobicEval?.cooperTest.lapsCount || 0} VUELTAS` : (latestAerobicEval?.cooperTest ? `NIVEL ${latestAerobicEval?.cooperTest.levelNumber || 1}` : '--')}
+
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-2xl font-extrabold text-white font-mono tabular-nums">
+                  {isNA
+                    ? 'NA'
+                    : isNP
+                    ? 'NP'
+                    : isCooper2
+                    ? `${latestAerobicEval?.cooperTest.lapsCount || 0} vueltas`
+                    : latestAerobicEval?.cooperTest
+                    ? `Nivel ${levelNum || 1}`
+                    : '--'}
                 </span>
-                {isCooper2 && latestAerobicEval?.cooperTest.distanceMeters ? (
-                  <span className="text-xs font-mono text-emerald-400 font-bold">
-                    (~{latestAerobicEval.cooperTest.distanceMeters}m)
-                  </span>
-                ) : !isCooper2 && latestAerobicEval?.cooperTest.distanceMeters ? (
-                  <span className="text-xs font-mono text-blue-400 font-bold">
-                    ({latestAerobicEval.cooperTest.distanceMeters}m)
+                {distMeters ? (
+                  <span className="text-xs font-mono font-bold text-blue-400 tabular-nums">
+                    {isCooper2 ? `~${distMeters} m` : `${distMeters} m`}
                   </span>
                 ) : null}
               </div>
-              <div className="text-[11px] text-neutral-400 pt-1 flex items-center justify-between gap-1">
-                <span className="text-blue-400 font-medium truncate">
-                  {latestAerobicEval
-                    ? `${latestAerobicEval.evaluationDate} (${formatRelativeEvalTime(latestAerobicEval.evaluationDate)})`
-                    : 'Pendiente de evaluar'}
-                </span>
-                <span className="text-[10px] text-neutral-500 group-hover:text-blue-400 transition-colors shrink-0">Detalle &rarr;</span>
+
+              {/* Barra visual de nivel 1-20 */}
+              <div
+                className="grid gap-0.5 h-2 rounded-full overflow-hidden bg-neutral-950 p-0.5"
+                style={{ gridTemplateColumns: 'repeat(20, minmax(0, 1fr))' }}
+              >
+                {Array.from({ length: 20 }, (_, i) => i + 1).map((step) => (
+                  <div
+                    key={step}
+                    className={`h-full rounded-xs ${
+                      !isNA && !isNP && levelNum >= step ? 'bg-blue-500' : 'bg-neutral-800'
+                    }`}
+                  />
+                ))}
               </div>
-            </div>
+            </button>
           );
         })()}
       </div>
 
-      {/* Test de Resistencia (Por Tiempo) Highlight Card */}
+      {/* Resistencia Funcional (compacta y legible) */}
       {latestAerobicEval?.enduranceTest && (
-        <div 
-          onClick={() => onNavigateTab('tests')}
-          className="p-3.5 rounded-2xl bg-neutral-900/80 border border-neutral-800 hover:border-emerald-500/40 transition-all cursor-pointer space-y-1.5 group shadow-sm"
-        >
-          <div className="flex items-center justify-between text-neutral-400 text-xs">
-            <span className="flex items-center gap-1.5 font-bold text-white">
-              <Flame className="w-3.5 h-3.5 text-red-500" />
-              <span>Test de Resistencia Funcional (Por Tiempo)</span>
-            </span>
-            <span className="text-[10px] text-emerald-400 font-semibold group-hover:text-emerald-300">
-              Ver Progreso &rarr;
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between pt-0.5">
-            <div>
-              <span className="text-[10px] text-neutral-400 block">
-                Último registro ({latestAerobicEval.evaluationDate} · <strong className="text-amber-300">{formatRelativeEvalTime(latestAerobicEval.evaluationDate)}</strong>):
-              </span>
-              <strong className="text-white text-xs">{latestAerobicEval.enduranceTest.name}</strong>
-            </div>
-
-            <div className="text-right">
-              <span className="text-[10px] text-neutral-400 uppercase block">Tiempo Logrado</span>
-              <div className="text-xl font-extrabold text-emerald-400 font-mono tracking-tight">
-                {latestAerobicEval.enduranceTest.result}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Progress Achievement Banner (Only show real achievements if evaluations exist) */}
-      {latestEval ? (
-        <div className="p-3.5 rounded-2xl bg-gradient-to-r from-blue-950/50 via-neutral-900 to-red-950/40 border border-blue-500/30 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-blue-400">
-              <TrendingUp className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-xs font-semibold text-white flex items-center gap-1.5">
-                <span>Evaluación Técnica Oficial</span>
-                <span className="text-[9px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.2 rounded font-mono font-bold">KINETIX</span>
-              </div>
-              <div className="text-[11px] text-blue-400 font-medium">
-                {(() => {
-                  const isStrengthOnlyLatest = Boolean(latestEval?.cooperTest?.sessionOmitted || latestEval?.cooperTest?.statusReason === 'Jornada Solo Fuerza 1RM');
-                  if (isStrengthOnlyLatest) {
-                    return `Última visita: Solo Fuerza 1RM (${latestEval.evaluationDate})${latestAerobicEval ? ` · Últ. Cooper: ${formatRelativeEvalTime(latestAerobicEval.evaluationDate)}` : ''}`;
-                  }
-                  const aeroRef = latestAerobicEval || latestEval;
-                  const isCooper2 = !!(aeroRef?.cooperTest && (
-                    aeroRef.cooperTest.variant === 'laps' ||
-                    (typeof aeroRef.cooperTest.lapsCount === 'number' && aeroRef.cooperTest.lapsCount > 0) ||
-                    aeroRef.cooperTest.level?.toLowerCase().includes('cooper 2') ||
-                    aeroRef.cooperTest.notes?.toLowerCase().includes('cooper 2') ||
-                    aeroRef.cooperTest.notes?.toLowerCase().includes('vueltas')
-                  ));
-                  if (isCooper2) {
-                    return `Cooper por Vueltas: ${aeroRef.cooperTest.lapsCount || 0} vueltas (~${aeroRef.cooperTest.distanceMeters || 0}m) · ${aeroRef.evaluationDate}`;
-                  }
-                  const isNavette = aeroRef?.cooperTest?.variant === 'navette' || aeroRef?.cooperTest?.notes?.toLowerCase().includes('navette');
-                  return `${isNavette ? 'Course Navette' : 'Test de Cooper'}: Nivel ${aeroRef.cooperTest?.levelNumber || 1} · ${aeroRef.evaluationDate}`;
-                })()}
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {onOpenShareStory && (
-              <button
-                onClick={onOpenShareStory}
-                className="text-[10px] font-bold text-white bg-blue-600/80 hover:bg-blue-600 px-2 py-1 rounded-lg flex items-center gap-1 transition-colors"
-              >
-                <Share2 className="w-3 h-3" />
-                <span>Historia</span>
-              </button>
-            )}
-            <button
-              onClick={() => onNavigateTab('tests')}
-              className="text-xs text-neutral-400 hover:text-white p-1"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-neutral-800 border border-neutral-700/60 flex items-center justify-center text-neutral-400">
-              <Dumbbell className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-xs font-semibold text-neutral-300">
-                Progreso Físico Pendiente
-              </div>
-              <div className="text-[11px] text-neutral-500">
-                Inicia tu primera valoración técnica de pista con el Coach
-              </div>
-            </div>
-          </div>
-          <button
-            onClick={() => onNavigateTab('tests')}
-            className="text-xs text-neutral-400 hover:text-white p-1"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Recent Physical Tests Summary (From Reference) */}
-      <div className="rounded-2xl bg-neutral-900/60 border border-neutral-800 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold text-neutral-300 uppercase tracking-wider flex items-center gap-2">
-            <Dumbbell className="w-3.5 h-3.5 text-cyan-400" />
-            Pruebas Recientes de Fuerza Máxima
-          </h3>
-          <span className="text-[11px] font-mono text-neutral-400">
-            {latestStrengthDate ? `${latestStrengthDate} · ${formatRelativeEvalTime(latestStrengthDate)}` : displayMonth}
-          </span>
-        </div>
-
-        {resolvedStrengthPillars.length === 0 ? (
-          <div className="p-4 rounded-xl bg-neutral-950/60 border border-neutral-800 text-center text-xs text-neutral-400">
-            {latestEval
-              ? 'Tu evaluación más reciente fue enfocada solo en resistencia. Cuando realices pruebas 1RM aparecerán aquí.'
-              : 'Aún no se han capturado pruebas de fuerza ni test de Cooper. Tu coach registrará tu primera evaluación en pista.'}
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {resolvedStrengthPillars.slice(0, 4).map(({ record: rec, evaluationDate }) => (
-              <div 
-                key={rec.exerciseId}
-                className="flex items-center justify-between py-2 border-b border-neutral-800/60 last:border-0 text-xs"
-              >
-                <div>
-                  <span className="text-neutral-300 font-medium block">{rec.exerciseName}</span>
-                  {latestStrengthDate && evaluationDate !== latestStrengthDate && (
-                    <span className="text-[9px] text-neutral-500 font-mono">Del {evaluationDate}</span>
-                  )}
-                </div>
-                {rec.status === 'na' || rec.status === 'np' ? (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-neutral-800 text-neutral-300">
-                    {rec.status === 'na' ? 'NA' : 'NP'}
-                  </span>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <span className="text-white font-mono font-bold tabular-nums">
-                      {rec.weightKg} {rec.weightUnit}
-                    </span>
-                    <span className="text-[10px] text-neutral-500 font-mono">
-                      (1RM {rec.estimated1RMKg}kg)
-                    </span>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
         <button
+          type="button"
           onClick={() => onNavigateTab('tests')}
-          className="w-full text-center text-xs text-neutral-400 hover:text-blue-400 pt-2 transition-colors font-medium flex items-center justify-center gap-1"
+          className="w-full text-left p-4 rounded-2xl bg-neutral-900/90 border border-neutral-800 hover:border-emerald-500/40 flex items-center justify-between gap-3 transition-colors"
         >
-          <span>Ver todas las 5 pruebas de fuerza y resistencia</span>
-          <ChevronRight className="w-3 h-3" />
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center shrink-0">
+              <Timer className="w-4 h-4 text-red-400" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-white truncate">{latestAerobicEval.enduranceTest.name}</div>
+              <div className="text-xs text-neutral-400 truncate">
+                {latestAerobicEval.evaluationDate} · {formatRelativeEvalTime(latestAerobicEval.evaluationDate)}
+              </div>
+            </div>
+          </div>
+          <div className="text-xl font-extrabold text-emerald-400 font-mono tabular-nums shrink-0">
+            {latestAerobicEval.enduranceTest.result}
+          </div>
         </button>
-      </div>
+      )}
 
-      {/* WOD 1RM % Quick Calculator (kg & lb, 0 Supabase writes) */}
+      {/* 3. CALCULADORA RÁPIDA DE % 1RM (ENTRENO) — Números grandes, cero texto sobrante */}
       {validWodExercises.length > 0 && activeWodExercise && (
-        <div className="rounded-2xl bg-neutral-900/75 border border-neutral-800 p-4 space-y-3">
+        <div className="rounded-3xl bg-neutral-900/85 border border-neutral-800 p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center shrink-0">
-                <Calculator className="w-3.5 h-3.5 text-cyan-400" />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center shrink-0">
+                <Calculator className="w-4 h-4 text-cyan-400" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-xs font-bold text-white truncate">Calculadora Rápida de % de 1RM (Entreno)</h3>
-                <span className="text-[10px] text-neutral-400 block truncate">
-                  Referencia práctica · Confirma el peso de tu sesión con tu Coach
-                </span>
+                <h3 className="text-sm font-bold text-white truncate">% de 1RM para Entreno</h3>
+                <span className="text-xs text-neutral-400 block truncate">Confirma el peso con tu Coach</span>
               </div>
             </div>
-            <span className="text-[11px] font-mono font-bold text-cyan-300 bg-cyan-950/70 border border-cyan-500/30 px-2 py-0.5 rounded-lg shrink-0">
+            <span className="text-sm font-mono font-extrabold text-cyan-300 tabular-nums shrink-0">
               100%: {activeWodExercise.oneRmKg} kg
             </span>
           </div>
 
-          {/* Exercise Selector Pills */}
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {validWodExercises.map((ex) => {
               const isSelected = ex.exerciseId === activeWodExercise.exerciseId;
               return (
@@ -1023,10 +626,10 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
                   key={ex.exerciseId}
                   type="button"
                   onClick={() => setSelectedWodExerciseId(ex.exerciseId)}
-                  className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold transition-all border ${
+                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${
                     isSelected
-                      ? 'bg-cyan-600/25 border-cyan-400/60 text-cyan-200 shadow-sm'
-                      : 'bg-neutral-950/70 border-neutral-800 text-neutral-400 hover:text-white hover:border-neutral-700'
+                      ? 'bg-cyan-600/25 border-cyan-400/60 text-cyan-200'
+                      : 'bg-neutral-950/70 border-neutral-800 text-neutral-400 hover:text-white'
                   }`}
                 >
                   {ex.exerciseName}
@@ -1035,21 +638,20 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
             })}
           </div>
 
-          {/* 60% - 90% Grid with kg & lb */}
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
             {[60, 70, 75, 80, 85, 90].map((pct) => {
               const kgVal = Math.round((activeWodExercise.oneRmKg * pct) / 100);
               const lbVal = Math.round(kgVal * 2.20462);
               return (
                 <div
                   key={pct}
-                  className="p-2 rounded-xl bg-neutral-950/85 border border-neutral-800/90 text-center space-y-0.5"
+                  className="p-2.5 rounded-2xl bg-neutral-950 border border-neutral-800 text-center space-y-0.5"
                 >
-                  <span className="text-[10px] font-mono font-bold text-cyan-400 block">{pct}%</span>
-                  <span className="text-sm font-extrabold font-mono text-white tabular-nums block">
+                  <span className="text-xs font-mono font-bold text-cyan-400 block">{pct}%</span>
+                  <span className="text-base font-extrabold font-mono text-white tabular-nums block">
                     {kgVal} kg
                   </span>
-                  <span className="text-[10px] font-mono text-neutral-400 block">
+                  <span className="text-xs font-mono text-neutral-400 tabular-nums block">
                     {lbVal} lb
                   </span>
                 </div>
@@ -1059,140 +661,198 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
         </div>
       )}
 
-      {/* Total Transformation Summary (Inicio vs Hoy) */}
-      {totalTransformation.hasAny && (
-        <div className="rounded-2xl bg-gradient-to-br from-neutral-900/95 via-neutral-900 to-blue-950/35 border border-blue-500/25 p-4 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-white flex items-center gap-1.5">
-              <Award className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Tu Transformación Total (Inicio vs. Hoy)</span>
-            </span>
-            {totalTransformation.sinceDate && (
-              <span className="text-[10px] font-mono text-neutral-400 shrink-0">
-                Desde {totalTransformation.sinceDate}
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <div className="p-2.5 rounded-xl bg-neutral-950/75 border border-neutral-800 text-center">
-              <span className="text-[10px] text-neutral-400 block">Grasa Corp.</span>
-              <span className={`text-sm font-extrabold font-mono block mt-0.5 ${
-                totalTransformation.bodyFatDelta === null
-                  ? 'text-neutral-500'
-                  : totalTransformation.bodyFatDelta <= 0
-                  ? 'text-emerald-400'
-                  : 'text-amber-300'
-              }`}>
-                {totalTransformation.bodyFatDelta === null
-                  ? '--'
-                  : `${totalTransformation.bodyFatDelta > 0 ? '+' : ''}${totalTransformation.bodyFatDelta}%`}
-              </span>
-            </div>
-
-            <div className="p-2.5 rounded-xl bg-neutral-950/75 border border-neutral-800 text-center">
-              <span className="text-[10px] text-neutral-400 block">Músculo</span>
-              <span className={`text-sm font-extrabold font-mono block mt-0.5 ${
-                totalTransformation.muscleKgDelta === null
-                  ? 'text-neutral-500'
-                  : totalTransformation.muscleKgDelta >= 0
-                  ? 'text-emerald-400'
-                  : 'text-amber-300'
-              }`}>
-                {totalTransformation.muscleKgDelta === null
-                  ? '--'
-                  : `${totalTransformation.muscleKgDelta > 0 ? '+' : ''}${totalTransformation.muscleKgDelta} kg`}
-              </span>
-            </div>
-
-            <div className="p-2.5 rounded-xl bg-neutral-950/75 border border-neutral-800 text-center">
-              <span className="text-[10px] text-neutral-400 block">Fuerza 1RM</span>
-              <span className={`text-sm font-extrabold font-mono block mt-0.5 ${
-                totalTransformation.strengthDeltaKg === null
-                  ? 'text-neutral-500'
-                  : totalTransformation.strengthDeltaKg >= 0
-                  ? 'text-cyan-400'
-                  : 'text-amber-300'
-              }`}>
-                {totalTransformation.strengthDeltaKg === null
-                  ? '--'
-                  : `${totalTransformation.strengthDeltaKg > 0 ? '+' : ''}${totalTransformation.strengthDeltaKg} kg`}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Personal Tracking Semaphore (Recency only — Coach defines evaluations & levels) */}
-      <div className="rounded-2xl bg-neutral-900/60 border border-neutral-800 p-4 space-y-2.5">
+      {/* 4. PRUEBAS RECIENTES 1RM CON BARRAS VISUALES */}
+      <div className="rounded-3xl bg-neutral-900/75 border border-neutral-800 p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-neutral-200 flex items-center gap-1.5">
-            <Activity className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-            <span>Semáforo de Seguimiento Kinetix</span>
+          <h3 className="text-sm font-bold text-white inline-flex items-center gap-2">
+            <Dumbbell className="w-4 h-4 text-cyan-400 shrink-0" />
+            <span>Marcas de Fuerza 1RM</span>
+          </h3>
+          <span className="text-xs font-mono text-neutral-400">
+            {latestStrengthDate ? formatRelativeEvalTime(latestStrengthDate) : displayMonth}
           </span>
-          <span className="text-[9px] text-neutral-500 font-mono">Vigencia de mediciones</span>
         </div>
 
-        <div className="space-y-2">
-          {trackingSemaphore.map((item) => {
-            const barColor =
-              item.state === 'fresh'
-                ? 'bg-emerald-500'
-                : item.state === 'due'
-                ? 'bg-amber-400'
-                : item.state === 'overdue'
-                ? 'bg-red-500'
-                : 'bg-neutral-700';
-            const textColor =
-              item.state === 'fresh'
-                ? 'text-emerald-400'
-                : item.state === 'due'
-                ? 'text-amber-300'
-                : item.state === 'overdue'
-                ? 'text-red-400'
-                : 'text-neutral-400';
-
-            return (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => onNavigateTab(item.tab)}
-                className="w-full text-left space-y-1 group"
-              >
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-neutral-300 font-medium group-hover:text-white transition-colors">
-                    {item.label}
-                  </span>
-                  <span className={`font-mono font-semibold ${textColor}`}>
-                    {item.state === 'fresh' ? 'Al día' : item.state === 'due' ? 'Próximo chequeo' : item.state === 'overdue' ? 'Requiere actualización' : 'Sin registro'} · {item.note}
-                  </span>
+        {resolvedStrengthPillars.length === 0 ? (
+          <div className="p-4 rounded-2xl bg-neutral-950/60 border border-neutral-800 text-center text-xs text-neutral-400">
+            Tu Coach registrará aquí tus marcas 1RM.
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {resolvedStrengthPillars.slice(0, 5).map(({ record: rec }) => {
+              const effective1RM = getEffectiveStrength1RMKg(rec);
+              const barPct = rec.status === 'na' || rec.status === 'np' ? 0 : Math.max(12, Math.round((effective1RM / maxStrengthInList) * 100));
+              return (
+                <div key={rec.exerciseId} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs sm:text-sm">
+                    <span className="text-neutral-200 font-medium truncate">{rec.exerciseName}</span>
+                    {rec.status === 'na' || rec.status === 'np' ? (
+                      <span className="text-xs font-mono font-bold text-neutral-400">
+                        {rec.status === 'na' ? 'NA' : 'NP'}
+                      </span>
+                    ) : (
+                      <span className="text-white font-mono font-bold tabular-nums shrink-0">
+                        {rec.weightKg} {rec.weightUnit}
+                        <span className="text-xs text-neutral-400 font-normal ml-1.5">
+                          (1RM {rec.estimated1RMKg}kg)
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-neutral-950 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400"
+                      style={{ width: `${barPct}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-neutral-950 border border-neutral-800 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${barColor}`}
-                    style={{ width: `${item.pct}%` }}
-                  />
-                </div>
-              </button>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
 
-        <p className="text-[10px] text-neutral-500 pt-0.5">
-          Control visual de fechas únicamente: tu Coach determina tus marcas, niveles y fechas oficiales de valoración.
-        </p>
-      </div>
-
-      {/* Quick Action Button to Register Monthly Data */}
-      <div className="pt-2">
         <button
-          onClick={() => onNavigateTab('body')}
-          className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all shadow-md shadow-blue-500/20 active:scale-98"
+          type="button"
+          onClick={() => onNavigateTab('tests')}
+          className="w-full min-h-[42px] text-xs font-semibold text-blue-400 hover:text-blue-300 pt-1 inline-flex items-center justify-center gap-1"
         >
-          <Scale className="w-4 h-4 text-white" />
-          <span>Registrar Medición Antropométrica Mensual</span>
+          <span>Ver detalle de fuerza y cardio</span>
+          <ChevronRight className="w-4 h-4" />
         </button>
       </div>
+
+      {/* 5. TRANSFORMACIÓN TOTAL + SEMÁFORO VISUAL COMPACTO */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {totalTransformation.hasAny && (
+          <div className="rounded-3xl bg-neutral-900/75 border border-neutral-800 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-white inline-flex items-center gap-2">
+                <Award className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Tu Transformación</span>
+              </span>
+              {totalTransformation.sinceDate && (
+                <span className="text-xs font-mono text-neutral-400">Desde {totalTransformation.sinceDate}</span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="p-2.5 rounded-2xl bg-neutral-950/80 border border-neutral-800">
+                <Flame className="w-3.5 h-3.5 text-purple-400 mx-auto mb-1" />
+                <span className="text-xs text-neutral-400 block">Grasa</span>
+                <span
+                  className={`text-sm font-extrabold font-mono tabular-nums ${
+                    totalTransformation.bodyFatDelta === null
+                      ? 'text-neutral-500'
+                      : totalTransformation.bodyFatDelta <= 0
+                      ? 'text-emerald-400'
+                      : 'text-amber-300'
+                  }`}
+                >
+                  {totalTransformation.bodyFatDelta === null
+                    ? '--'
+                    : `${totalTransformation.bodyFatDelta > 0 ? '+' : ''}${totalTransformation.bodyFatDelta}%`}
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-2xl bg-neutral-950/80 border border-neutral-800">
+                <Dumbbell className="w-3.5 h-3.5 text-emerald-400 mx-auto mb-1" />
+                <span className="text-xs text-neutral-400 block">Músculo</span>
+                <span
+                  className={`text-sm font-extrabold font-mono tabular-nums ${
+                    totalTransformation.muscleKgDelta === null
+                      ? 'text-neutral-500'
+                      : totalTransformation.muscleKgDelta >= 0
+                      ? 'text-emerald-400'
+                      : 'text-amber-300'
+                  }`}
+                >
+                  {totalTransformation.muscleKgDelta === null
+                    ? '--'
+                    : `${totalTransformation.muscleKgDelta > 0 ? '+' : ''}${totalTransformation.muscleKgDelta} kg`}
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-2xl bg-neutral-950/80 border border-neutral-800">
+                <TrendingUp className="w-3.5 h-3.5 text-cyan-400 mx-auto mb-1" />
+                <span className="text-xs text-neutral-400 block">1RM</span>
+                <span
+                  className={`text-sm font-extrabold font-mono tabular-nums ${
+                    totalTransformation.strengthDeltaKg === null
+                      ? 'text-neutral-500'
+                      : totalTransformation.strengthDeltaKg >= 0
+                      ? 'text-cyan-400'
+                      : 'text-amber-300'
+                  }`}
+                >
+                  {totalTransformation.strengthDeltaKg === null
+                    ? '--'
+                    : `${totalTransformation.strengthDeltaKg > 0 ? '+' : ''}${totalTransformation.strengthDeltaKg} kg`}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Semáforo de Seguimiento Kinetix */}
+        <div className={`rounded-3xl bg-neutral-900/75 border border-neutral-800 p-4 space-y-3 ${!totalTransformation.hasAny ? 'sm:col-span-2' : ''}`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-bold text-white inline-flex items-center gap-2">
+              <Activity className="w-4 h-4 text-blue-400 shrink-0" />
+              <span>Vigencia de Mediciones</span>
+            </span>
+            <span className="text-xs text-neutral-400">Tu Coach evalúa</span>
+          </div>
+
+          <div className="space-y-2.5">
+            {trackingSemaphore.map((item) => {
+              const barColor =
+                item.state === 'fresh'
+                  ? 'bg-emerald-500'
+                  : item.state === 'due'
+                  ? 'bg-amber-400'
+                  : item.state === 'overdue'
+                  ? 'bg-red-500'
+                  : 'bg-neutral-700';
+              const textColor =
+                item.state === 'fresh'
+                  ? 'text-emerald-400'
+                  : item.state === 'due'
+                  ? 'text-amber-300'
+                  : item.state === 'overdue'
+                  ? 'text-red-400'
+                  : 'text-neutral-400';
+
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => onNavigateTab(item.tab)}
+                  className="w-full text-left space-y-1 group"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-neutral-200 font-medium group-hover:text-white">{item.label}</span>
+                    <span className={`font-mono font-semibold ${textColor}`}>{item.note}</span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-neutral-950 overflow-hidden">
+                    <div className={`h-full rounded-full ${barColor}`} style={{ width: `${item.pct}%` }} />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* CTA Principal */}
+      <button
+        type="button"
+        onClick={() => onNavigateTab('body')}
+        className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-md shadow-blue-500/20 active:scale-[0.99]"
+      >
+        <Scale className="w-4 h-4 text-white" />
+        <span>Registrar Pesaje Mensual</span>
+      </button>
     </div>
   );
 };
+

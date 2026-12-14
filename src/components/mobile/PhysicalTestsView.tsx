@@ -2363,12 +2363,12 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                         : 'Test de Cooper (12 Minutos) · Resultado Oficial'}
                     </span>
                     {latestAerobicEval.id !== latestEval.id && (
-                      <span className="text-[10px] text-amber-400 font-mono block mt-0.5">
+                      <span className="text-xs text-amber-400 font-mono block mt-0.5">
                         Marca conservada del {latestAerobicEval.evaluationDate}
                       </span>
                     )}
                   </div>
-                  <span className="text-[10px] text-neutral-400 font-mono">
+                  <span className="text-xs text-neutral-400 font-mono">
                     {latestAerobicEval.evaluationDate}
                   </span>
                 </div>
@@ -2422,10 +2422,10 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
 
                     {/* 20-Step Visual Level Progression Bar (Solo en Cooper Normal) */}
                     <div className="space-y-1.5 pt-1">
-                      <div className="flex justify-between text-[10px] text-neutral-400 font-mono">
-                        <span>Nivel 1 (Adaptación)</span>
-                        <span>Nivel 10 (Avanzado)</span>
-                        <span className="text-red-500 font-bold">Nivel 20 (Ultra Élite)</span>
+                      <div className="flex justify-between text-xs text-neutral-400 font-mono">
+                        <span>Nivel 1</span>
+                        <span>Nivel 10</span>
+                        <span className="text-red-500 font-bold">Nivel 20</span>
                       </div>
                       <div 
                         className="w-full max-w-full h-2.5 bg-neutral-900 rounded-full p-0.5 border border-neutral-800 overflow-hidden"
@@ -2488,59 +2488,59 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                 return (
                   <div className="p-3.5 rounded-2xl bg-neutral-950/80 border border-neutral-800 space-y-2 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider block">
-                        Comparativa Contra Test Anterior
+                      <span className="text-xs font-semibold text-neutral-400 uppercase tracking-wider block">
+                        Comparativa Anterior vs. Actual
                       </span>
                       {isLatestCooper2 && isPrevCooper2 && !isSameCircuit && (
-                        <span className="text-[9px] text-amber-400/90 font-mono">
-                          (Pistas distintas: {prevAerobicEval.cooperTest.lapLocation === 'inside' ? 'Adentro' : 'Afuera'} vs {latestAerobicEval.cooperTest.lapLocation === 'inside' ? 'Adentro' : 'Afuera'})
+                        <span className="text-xs text-amber-400/90 font-mono">
+                          ({prevAerobicEval.cooperTest.lapLocation === 'inside' ? 'Adentro' : 'Afuera'} vs {latestAerobicEval.cooperTest.lapLocation === 'inside' ? 'Adentro' : 'Afuera'})
                         </span>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="p-2.5 rounded-xl bg-neutral-900 border border-neutral-800">
-                        <span className="text-[10px] text-neutral-400 block">En el anterior hiciste:</span>
+                    <div className="grid grid-cols-2 gap-2.5 text-xs">
+                      <div className="p-3 rounded-xl bg-neutral-900 border border-neutral-800">
+                        <span className="text-xs text-neutral-400 block">Anterior</span>
                         {isPrevCooper2 ? (
                           <>
-                            <div className="text-base font-bold text-neutral-300 font-brand">
-                              {prevAerobicEval.cooperTest.lapsCount || '—'} VUELTAS
+                            <div className="text-base font-bold text-neutral-200 font-brand">
+                              {prevAerobicEval.cooperTest.lapsCount || '—'} Vueltas
                             </div>
-                            <span className="text-[10px] text-neutral-400 font-mono block">
-                              ~{prevDist}m ({prevAerobicEval.cooperTest.lapLocation === 'inside' ? 'Adentro' : 'Afuera'} {prevM}m/v)
+                            <span className="text-xs text-neutral-400 font-mono block">
+                              ~{prevDist}m ({prevAerobicEval.cooperTest.lapLocation === 'inside' ? 'Adentro' : 'Afuera'})
                             </span>
                           </>
                         ) : (
                           <>
-                            <div className="text-base font-bold text-neutral-300 font-brand">
-                              NIVEL {prevAerobicEval.cooperTest.levelNumber || '—'}
+                            <div className="text-base font-bold text-neutral-200 font-brand">
+                              Nivel {prevAerobicEval.cooperTest.levelNumber || '—'}
                             </div>
-                            <span className="text-[10px] text-neutral-400 font-mono block">
-                              {prevAerobicEval.cooperTest.distanceMeters ? `${prevAerobicEval.cooperTest.distanceMeters}m` : 'Escala 1 al 20'}
+                            <span className="text-xs text-neutral-400 font-mono block">
+                              {prevAerobicEval.cooperTest.distanceMeters ? `${prevAerobicEval.cooperTest.distanceMeters}m` : 'Escala 1–20'}
                             </span>
                           </>
                         )}
-                        <span className="text-[9px] text-neutral-500 font-mono block mt-0.5">{prevAerobicEval.evaluationDate}</span>
+                        <span className="text-xs text-neutral-500 font-mono block mt-0.5">{prevAerobicEval.evaluationDate}</span>
                       </div>
 
-                      <div className="p-2.5 rounded-xl bg-blue-950/50 border border-blue-800/60">
-                        <span className="text-[10px] text-blue-400 block font-semibold">Ahora hiciste:</span>
+                      <div className="p-3 rounded-xl bg-blue-950/50 border border-blue-800/60">
+                        <span className="text-xs text-blue-400 block font-semibold">Actual</span>
                         {isLatestCooper2 ? (
                           <>
                             <div className="text-base font-bold text-amber-300 font-brand">
-                              {latestAerobicEval.cooperTest.lapsCount || '—'} VUELTAS
+                              {latestAerobicEval.cooperTest.lapsCount || '—'} Vueltas
                             </div>
-                            <span className="text-[10px] text-neutral-300 font-mono block">
-                              ~{latestDist}m ({latestAerobicEval.cooperTest.lapLocation === 'inside' ? 'Adentro' : 'Afuera'} {latestM}m/v)
+                            <span className="text-xs text-neutral-300 font-mono block">
+                              ~{latestDist}m ({latestAerobicEval.cooperTest.lapLocation === 'inside' ? 'Adentro' : 'Afuera'})
                             </span>
                           </>
                         ) : (
                           <>
                             <div className="text-base font-bold text-blue-300 font-brand">
-                              NIVEL {latestAerobicEval.cooperTest.levelNumber || '—'}
+                              Nivel {latestAerobicEval.cooperTest.levelNumber || '—'}
                             </div>
-                            <span className="text-[10px] text-neutral-300 font-mono block">
-                              {latestDist > 0 ? `${latestDist}m` : 'Escala 1 al 20'}
+                            <span className="text-xs text-neutral-300 font-mono block">
+                              {latestDist > 0 ? `${latestDist}m` : 'Escala 1–20'}
                             </span>
                           </>
                         )}
@@ -2548,29 +2548,29 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                         <div className="mt-1">
                           {isLatestCooper2 && isPrevCooper2 && isSameCircuit && lapsDelta !== null ? (
                             lapsDelta > 0 ? (
-                              <span className="text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
-                                <TrendingUp className="w-3 h-3" />
-                                <span>+{lapsDelta} vueltas superadas</span>
+                              <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
+                                <TrendingUp className="w-3.5 h-3.5" />
+                                <span>+{lapsDelta} vueltas</span>
                               </span>
                             ) : lapsDelta === 0 ? (
-                              <span className="text-[10px] text-blue-400">Mismas vueltas sostenidas</span>
+                              <span className="text-xs text-blue-400">Igual</span>
                             ) : (
-                              <span className="text-[10px] text-amber-400">{lapsDelta} vueltas</span>
+                              <span className="text-xs text-amber-400">{lapsDelta} vueltas</span>
                             )
                           ) : !isLatestCooper2 && !isPrevCooper2 && levelDelta !== null ? (
                             levelDelta > 0 ? (
-                              <span className="text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
-                                <TrendingUp className="w-3 h-3" />
-                                <span>+{levelDelta} Niveles superados</span>
+                              <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
+                                <TrendingUp className="w-3.5 h-3.5" />
+                                <span>+{levelDelta} Niveles</span>
                               </span>
                             ) : levelDelta === 0 ? (
-                              <span className="text-[10px] text-blue-400">Nivel sostenido</span>
+                              <span className="text-xs text-blue-400">Nivel sostenido</span>
                             ) : (
-                              <span className="text-[10px] text-amber-400">{levelDelta} Niveles</span>
+                              <span className="text-xs text-amber-400">{levelDelta} Niveles</span>
                             )
                           ) : (
-                            <span className="text-[9px] text-neutral-400">
-                              {isLatestCooper2 !== isPrevCooper2 ? 'Modalidad distinta · Registro histórico' : 'Circuito distinto'}
+                            <span className="text-xs text-neutral-400">
+                              {isLatestCooper2 !== isPrevCooper2 ? 'Modalidad distinta' : 'Circuito distinto'}
                             </span>
                           )}
                         </div>
@@ -2583,18 +2583,18 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
               {/* Description & Coaching Recommendation */}
               <div className="space-y-2 pt-2 border-t border-neutral-800/80 text-xs">
                 <div className="p-3 rounded-2xl bg-neutral-950/60 border border-neutral-800/60 space-y-1">
-                  <span className="text-[10px] font-semibold text-blue-400 uppercase">
-                    Diagnóstico Fisiológico
+                  <span className="text-xs font-semibold text-blue-400 uppercase block">
+                    Diagnóstico
                   </span>
-                  <p className="text-neutral-300 text-[11px] leading-relaxed">
+                  <p className="text-neutral-300 text-xs leading-relaxed">
                     {latestAerobicEval.cooperTest.description}
                   </p>
                 </div>
 
                 {latestAerobicEval.cooperTest.targetZoneRecommendation && (
-                  <div className="p-3 rounded-2xl bg-blue-950/30 border border-blue-800/40 text-[11px] text-blue-200">
+                  <div className="p-3 rounded-2xl bg-blue-950/30 border border-blue-800/40 text-xs text-blue-200 leading-relaxed">
                     <strong className="text-white block mb-0.5">
-                      Pauta Técnica del Entrenador ({latestAerobicEval.coachName || 'Staff Kinetix'}):
+                      Pauta del Coach ({latestAerobicEval.coachName || 'Staff Kinetix'}):
                     </strong>
                     {latestAerobicEval.cooperTest.targetZoneRecommendation}
                   </div>

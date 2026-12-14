@@ -8,6 +8,7 @@ import {
   getRenphoMuscleInfo
 } from '../../utils/fitnessCalculations';
 import { PrivateProgressPhotosView } from './PrivateProgressPhotosView';
+import { BodyScanSilhouette } from '../common/BodyScanSilhouette';
 import { 
   Scale, 
   Plus, 
@@ -394,70 +395,29 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
       {/* VIEW 1: TREND CHARTS */}
       {activeTab === 'trends' && (
         <div className="space-y-4">
-          {/* Latest Weigh-in Summary Banner with direct Edit Button */}
-          {latestRecord && (
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-950/40 via-neutral-900/90 to-purple-950/30 border border-neutral-800 space-y-3 shadow-sm">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-blue-500/20 text-blue-400 border border-blue-500/30 flex items-center justify-center">
-                    <Scale className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-neutral-400 uppercase tracking-wider font-semibold block">
-                      Último Pesaje Registrado
-                    </span>
-                    <span className="text-xs text-white font-bold font-mono">
-                      {latestRecord.recordedAt}
-                    </span>
-                  </div>
-                </div>
+          {/* Visual Body X-Ray Scan & Latest Weigh-in Summary */}
+          {latestRecord && (() => {
+            const prevRecord = sortedRecords.length > 1 ? sortedRecords[sortedRecords.length - 2] : null;
+            const weightDiffKg = prevRecord ? Number((latestRecord.weightKg - prevRecord.weightKg).toFixed(1)) : 0;
+            const weightPct = prevRecord && prevRecord.weightKg > 0
+              ? Number((((latestRecord.weightKg - prevRecord.weightKg) / prevRecord.weightKg) * 100).toFixed(1))
+              : 0;
+            const daysSince = Math.max(0, Math.floor((Date.now() - new Date(latestRecord.recordedAt).getTime()) / (1000 * 60 * 60 * 24)));
 
-                {onUpdateRecord && (
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEditModal(latestRecord)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 hover:text-white border border-blue-500/40 text-xs font-semibold active:scale-95 transition-all shadow-sm"
-                    title="Editar y corregir este pesaje si hubo una equivocación"
-                  >
-                    <Edit2 className="w-3.5 h-3.5 text-blue-400" />
-                    <span>Editar mi Peso</span>
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-4 gap-2 pt-1 text-center font-mono">
-                <div className="bg-neutral-950/70 p-2 rounded-xl border border-neutral-800/60">
-                  <div className="text-[10px] text-neutral-400 font-sans">Peso</div>
-                  <div className="font-extrabold text-white text-base">{latestRecord.weightKg}kg</div>
-                  <div className="text-[9px] text-neutral-500 font-sans">IMC {latestRecord.bmi}</div>
-                </div>
-
-                <div className="bg-neutral-950/70 p-2 rounded-xl border border-neutral-800/60">
-                  <div className="text-[10px] text-emerald-400 font-sans flex items-center justify-center gap-0.5">
-                    <span>Músculo</span>
-                  </div>
-                  <div className="font-extrabold text-emerald-400 text-base">
-                    {latestRecord.muscleMassKg ? `${latestRecord.muscleMassKg}kg` : `${((latestRecord.weightKg * latestRecord.muscleMassPercent) / 100).toFixed(1)}kg`}
-                  </div>
-                  <div className="text-[9px] text-neutral-400 font-mono">{latestRecord.muscleMassPercent}%</div>
-                </div>
-
-                <div className="bg-neutral-950/70 p-2 rounded-xl border border-neutral-800/60">
-                  <div className="text-[10px] text-purple-400 font-sans">Grasa</div>
-                  <div className="font-extrabold text-purple-400 text-base">{latestRecord.bodyFatPercent}%</div>
-                  <div className="text-[9px] text-neutral-400 font-mono">
-                    {((latestRecord.weightKg * latestRecord.bodyFatPercent) / 100).toFixed(1)}kg
-                  </div>
-                </div>
-
-                <div className="bg-neutral-950/70 p-2 rounded-xl border border-neutral-800/60">
-                  <div className="text-[10px] text-amber-400 font-sans">Visceral</div>
-                  <div className="font-extrabold text-amber-300 text-base">Nivel {latestRecord.visceralFatLevel}</div>
-                  <div className="text-[9px] text-neutral-500 font-sans">1–59</div>
-                </div>
-              </div>
-            </div>
-          )}
+            return (
+              <BodyScanSilhouette
+                gender={currentUser.gender}
+                heightCm={currentUser.heightCm}
+                latestRecord={latestRecord}
+                weightDiffKg={weightDiffKg}
+                weightPct={weightPct}
+                hasWeightComparison={Boolean(prevRecord)}
+                daysSinceWeighIn={Number.isNaN(daysSince) ? null : daysSince}
+                onAction={onUpdateRecord ? () => handleOpenEditModal(latestRecord) : undefined}
+                actionLabel="Editar Pesaje"
+              />
+            );
+          })()}
 
           {/* Main Chart Card */}
           <div className="p-3.5 sm:p-4 rounded-2xl bg-neutral-900/80 border border-neutral-800 space-y-3 max-w-full overflow-hidden">
@@ -744,24 +704,25 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
             return (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {/* RENPHO Visceral Fat Gauge Card */}
-                <div className="p-3.5 rounded-2xl bg-neutral-900/80 border border-neutral-800 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-neutral-400 flex items-center gap-1">
-                      <Activity className="w-3 h-3 text-emerald-400" />
+                <div className="p-4 rounded-2xl bg-neutral-900/80 border border-neutral-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-neutral-300 font-medium flex items-center gap-1.5">
+                      <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                       <span>Grasa Visceral</span>
                     </span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${renphoVisceral.badgeBg} ${renphoVisceral.badgeText}`}>
+                    <span className={`text-xs font-bold px-2.5 py-0.5 rounded-lg border ${renphoVisceral.badgeBg} ${renphoVisceral.badgeText}`}>
                       {renphoVisceral.category}
                     </span>
                   </div>
 
-                  <div className="flex items-baseline justify-between">
-                    <div className="text-2xl font-bold text-white font-mono">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="text-2xl font-bold text-white font-mono tabular-nums">
                       Nivel {latestRecord.visceralFatLevel}
                     </div>
                     <button
+                      type="button"
                       onClick={() => setShowRenphoGuide(true)}
-                      className="text-[10px] text-neutral-500 hover:text-emerald-400 underline font-mono"
+                      className="text-xs text-neutral-400 hover:text-emerald-400 underline font-mono"
                     >
                       Escala 1–59 Renpho
                     </button>
@@ -769,7 +730,7 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
 
                   {/* Renpho Segmented Scale Bar */}
                   <div className="space-y-1">
-                    <div className="relative h-2 w-full rounded-full bg-neutral-950 overflow-hidden flex">
+                    <div className="relative h-2.5 w-full rounded-full bg-neutral-950 overflow-hidden flex">
                       <div className="w-[36%] bg-emerald-500" title="1-9 Estándar / Saludable" />
                       <div className="w-[24%] bg-amber-500" title="10-14 Alto / Precaución" />
                       <div className="w-[40%] bg-rose-500" title="15+ Excesivo / Peligro" />
@@ -777,12 +738,12 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
                     {/* Visual indicator pin */}
                     <div className="relative h-2 w-full">
                       <div
-                        className="absolute -top-1.5 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-white shadow-md border-2 border-black"
+                        className="absolute -top-2 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow-md border-2 border-black"
                         style={{ left: `${visceralPercent}%` }}
                       />
                     </div>
-                    <div className="flex justify-between text-[9px] text-neutral-500 font-mono">
-                      <span className="text-emerald-400">1–9 Saludable</span>
+                    <div className="flex justify-between text-xs text-neutral-400 font-mono">
+                      <span className="text-emerald-400">1–9 Normal</span>
                       <span className="text-amber-400">10–14 Alto</span>
                       <span className="text-rose-400">15+ Crítico</span>
                     </div>
@@ -790,32 +751,33 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
                 </div>
 
                 {/* RENPHO BMI (IMC) Gauge Card */}
-                <div className="p-3.5 rounded-2xl bg-neutral-900/80 border border-neutral-800 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-neutral-400 flex items-center gap-1">
-                      <Scale className="w-3 h-3 text-blue-400" />
-                      <span>IMC (Índice Masa Corporal)</span>
+                <div className="p-4 rounded-2xl bg-neutral-900/80 border border-neutral-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-neutral-300 font-medium flex items-center gap-1.5">
+                      <Scale className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                      <span>IMC Corporal</span>
                     </span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${renphoBmi.badgeBg} ${renphoBmi.badgeText}`}>
+                    <span className={`text-xs font-bold px-2.5 py-0.5 rounded-lg border ${renphoBmi.badgeBg} ${renphoBmi.badgeText}`}>
                       {renphoBmi.category}
                     </span>
                   </div>
 
-                  <div className="flex items-baseline justify-between">
-                    <div className="text-2xl font-bold text-white font-mono">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="text-2xl font-bold text-white font-mono tabular-nums">
                       {latestRecord.bmi}
                     </div>
                     <button
+                      type="button"
                       onClick={() => setShowRenphoGuide(true)}
-                      className="text-[10px] text-neutral-500 hover:text-blue-400 underline font-mono"
+                      className="text-xs text-neutral-400 hover:text-blue-400 underline font-mono"
                     >
-                      OMS / Báscula Renpho
+                      OMS / Renpho
                     </button>
                   </div>
 
                   {/* Renpho Segmented Scale Bar */}
                   <div className="space-y-1">
-                    <div className="relative h-2 w-full rounded-full bg-neutral-950 overflow-hidden flex">
+                    <div className="relative h-2.5 w-full rounded-full bg-neutral-950 overflow-hidden flex">
                       <div className="w-[20%] bg-sky-500" title="<18.5 Bajo Peso" />
                       <div className="w-[35%] bg-emerald-500" title="18.5-24.9 Estándar" />
                       <div className="w-[25%] bg-amber-500" title="25.0-29.9 Sobrepeso" />
@@ -824,15 +786,15 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
                     {/* Visual indicator pin */}
                     <div className="relative h-2 w-full">
                       <div
-                        className="absolute -top-1.5 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-white shadow-md border-2 border-black"
+                        className="absolute -top-2 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow-md border-2 border-black"
                         style={{ left: `${bmiPercent}%` }}
                       />
                     </div>
-                    <div className="flex justify-between text-[9px] text-neutral-500 font-mono">
-                      <span className="text-sky-400">&lt;18.5 Bajo</span>
-                      <span className="text-emerald-400">18.5–24.9 Normal</span>
+                    <div className="flex justify-between text-xs text-neutral-400 font-mono">
+                      <span className="text-sky-400">&lt;18.5</span>
+                      <span className="text-emerald-400">18.5–24.9</span>
                       <span className="text-amber-400">25–29.9</span>
-                      <span className="text-rose-400">&ge;30 Obesidad</span>
+                      <span className="text-rose-400">&ge;30</span>
                     </div>
                   </div>
                 </div>
