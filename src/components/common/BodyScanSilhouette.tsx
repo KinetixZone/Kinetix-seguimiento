@@ -112,15 +112,15 @@ export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
 
   return (
     <div className="rounded-3xl bg-gradient-to-b from-slate-950 via-black to-neutral-950 border border-neutral-800 p-4 sm:p-5 space-y-4">
-      {/* Header limpio con indicador visual de constancia */}
-      <div className="flex items-center justify-between gap-2">
+      {/* Header limpio con indicador visual de constancia (sin cortes en móvil) */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center shrink-0">
             <Scale className="w-4 h-4 text-blue-400" />
           </div>
-          <div className="min-w-0">
-            <h3 className="text-sm font-bold text-white font-brand truncate">Escáner Corporal 360°</h3>
-            <div className="flex items-center gap-2 text-xs text-neutral-400">
+          <div>
+            <h3 className="text-sm font-bold text-white font-brand leading-tight">Escáner Corporal 360°</h3>
+            <div className="flex items-center gap-1.5 text-xs text-neutral-400">
               {daysSinceWeighIn !== null ? (
                 <span className={`inline-flex items-center gap-1 font-medium ${isDue ? 'text-amber-300' : 'text-emerald-400'}`}>
                   <Clock className="w-3.5 h-3.5 shrink-0" />
@@ -139,28 +139,16 @@ export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        {onAction && (
           <button
             type="button"
-            onClick={toggleSpin}
-            className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-cyan-300 text-xs font-semibold inline-flex items-center gap-1 transition-colors active:scale-95"
-            title={autoRotate ? 'Pausar giro 360°' : 'Activar giro 360°'}
+            onClick={onAction}
+            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 text-xs font-semibold inline-flex items-center gap-1 transition-colors active:scale-95 whitespace-nowrap shrink-0"
           >
-            {autoRotate ? <Pause className="w-3.5 h-3.5" /> : <RotateCw className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{autoRotate ? 'Pausar' : '360°'}</span>
+            <span>{actionLabel}</span>
+            <ChevronRight className="w-3.5 h-3.5" />
           </button>
-
-          {onAction && (
-            <button
-              type="button"
-              onClick={onAction}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 text-xs font-semibold inline-flex items-center gap-1 transition-colors active:scale-95 whitespace-nowrap"
-            >
-              <span>{actionLabel}</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
       {/* Zona Visual: Escáner Holográfico 3D + 4 Nodos Táctiles */}
@@ -241,6 +229,16 @@ export const BodyScanSilhouette: React.FC<BodyScanSilhouetteProps> = ({
             className="kinetix-3d-stage relative w-44 h-60 flex items-center justify-center cursor-grab active:cursor-grabbing touch-pan-y overflow-hidden rounded-2xl bg-black"
             title="Arrastra hacia los lados para girar el escáner 360°"
           >
+            {/* Botón discreto 360° / Pausar dentro del visor */}
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); toggleSpin(); }}
+              onPointerDown={(e) => e.stopPropagation()}
+              className="absolute top-2 right-2 z-30 w-8 h-8 rounded-lg bg-neutral-900/85 hover:bg-neutral-800 border border-neutral-700/80 text-cyan-300 flex items-center justify-center transition-colors active:scale-95"
+              title={autoRotate ? 'Pausar movimiento' : 'Activar movimiento'}
+            >
+              {autoRotate ? <Pause className="w-3.5 h-3.5" /> : <RotateCw className="w-3.5 h-3.5" />}
+            </button>
             {/* Resplandor ambiental dinámico según métrica seleccionada */}
             <div
               className="absolute inset-4 rounded-full blur-2xl pointer-events-none transition-colors duration-300"

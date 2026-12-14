@@ -447,7 +447,92 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
         actionLabel={latestBodyComp ? 'Pesar / Ver' : 'Registrar'}
       />
 
-      {/* 2. RESUMEN VISUAL DE FUERZA & CARDIO (2 tarjetas limpias con barra gráfica) */}
+      {/* 2. CALCULADORA RÁPIDA DE % 1RM (ENTRENO) — Siempre visible y directo al llegar a clase */}
+      {validWodExercises.length > 0 && activeWodExercise ? (
+        <div className="rounded-3xl bg-neutral-900/90 border border-neutral-800 p-4 sm:p-5 space-y-3.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center shrink-0">
+                <Calculator className="w-4 h-4 text-cyan-400" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white leading-tight">% de 1RM para Entreno</h3>
+                <span className="text-xs text-neutral-400 block">Confirma el peso con tu Coach</span>
+              </div>
+            </div>
+            <span className="text-sm font-mono font-extrabold text-cyan-300 tabular-nums shrink-0">
+              100%: {activeWodExercise.oneRmKg} kg
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {validWodExercises.map((ex) => {
+              const isSelected = ex.exerciseId === activeWodExercise.exerciseId;
+              return (
+                <button
+                  key={ex.exerciseId}
+                  type="button"
+                  onClick={() => setSelectedWodExerciseId(ex.exerciseId)}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${
+                    isSelected
+                      ? 'bg-cyan-600/25 border-cyan-400/60 text-cyan-200'
+                      : 'bg-neutral-950/70 border-neutral-800 text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  {ex.exerciseName}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+            {[60, 70, 75, 80, 85, 90].map((pct) => {
+              const kgVal = Math.round((activeWodExercise.oneRmKg * pct) / 100);
+              const lbVal = Math.round(kgVal * 2.20462);
+              const barColor =
+                pct >= 85 ? 'bg-red-500' : pct >= 75 ? 'bg-cyan-400' : 'bg-emerald-400';
+              return (
+                <div
+                  key={pct}
+                  className="p-2.5 rounded-2xl bg-neutral-950 border border-neutral-800 text-center space-y-1"
+                >
+                  <span className="text-xs font-mono font-bold text-cyan-400 block">{pct}%</span>
+                  <span className="text-base font-extrabold font-mono text-white tabular-nums block">
+                    {kgVal} kg
+                  </span>
+                  <span className="text-xs font-mono text-neutral-400 tabular-nums block">
+                    {lbVal} lb
+                  </span>
+                  <div className="h-1 w-full rounded-full bg-neutral-900 overflow-hidden pt-0">
+                    <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onNavigateTab('tests')}
+          className="w-full text-left p-4 rounded-2xl bg-neutral-900/80 border border-neutral-800 hover:border-cyan-500/40 flex items-center justify-between gap-3 transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center shrink-0">
+              <Calculator className="w-4 h-4 text-cyan-400" />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-white">% de 1RM para Entreno (60%–90%)</div>
+              <div className="text-xs text-neutral-400">
+                Aquí verás tus cargas en kg y lb al registrar tu primer 1RM con tu Coach
+              </div>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-cyan-400 shrink-0" />
+        </button>
+      )}
+
+      {/* 3. RESUMEN VISUAL DE FUERZA & CARDIO (2 tarjetas limpias con barra gráfica) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {/* Carga 1RM Total */}
         <button
@@ -599,67 +684,6 @@ export const AthleteDashboard: React.FC<AthleteDashboardProps> = ({
             {latestAerobicEval.enduranceTest.result}
           </div>
         </button>
-      )}
-
-      {/* 3. CALCULADORA RÁPIDA DE % 1RM (ENTRENO) — Números grandes, cero texto sobrante */}
-      {validWodExercises.length > 0 && activeWodExercise && (
-        <div className="rounded-3xl bg-neutral-900/85 border border-neutral-800 p-4 sm:p-5 space-y-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center shrink-0">
-                <Calculator className="w-4 h-4 text-cyan-400" />
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold text-white truncate">% de 1RM para Entreno</h3>
-                <span className="text-xs text-neutral-400 block truncate">Confirma el peso con tu Coach</span>
-              </div>
-            </div>
-            <span className="text-sm font-mono font-extrabold text-cyan-300 tabular-nums shrink-0">
-              100%: {activeWodExercise.oneRmKg} kg
-            </span>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {validWodExercises.map((ex) => {
-              const isSelected = ex.exerciseId === activeWodExercise.exerciseId;
-              return (
-                <button
-                  key={ex.exerciseId}
-                  type="button"
-                  onClick={() => setSelectedWodExerciseId(ex.exerciseId)}
-                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${
-                    isSelected
-                      ? 'bg-cyan-600/25 border-cyan-400/60 text-cyan-200'
-                      : 'bg-neutral-950/70 border-neutral-800 text-neutral-400 hover:text-white'
-                  }`}
-                >
-                  {ex.exerciseName}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
-            {[60, 70, 75, 80, 85, 90].map((pct) => {
-              const kgVal = Math.round((activeWodExercise.oneRmKg * pct) / 100);
-              const lbVal = Math.round(kgVal * 2.20462);
-              return (
-                <div
-                  key={pct}
-                  className="p-2.5 rounded-2xl bg-neutral-950 border border-neutral-800 text-center space-y-0.5"
-                >
-                  <span className="text-xs font-mono font-bold text-cyan-400 block">{pct}%</span>
-                  <span className="text-base font-extrabold font-mono text-white tabular-nums block">
-                    {kgVal} kg
-                  </span>
-                  <span className="text-xs font-mono text-neutral-400 tabular-nums block">
-                    {lbVal} lb
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
       )}
 
       {/* 4. PRUEBAS RECIENTES 1RM CON BARRAS VISUALES */}
