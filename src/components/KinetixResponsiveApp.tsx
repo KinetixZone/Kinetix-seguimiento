@@ -130,8 +130,12 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
   const [showAthleteExcelModal, setShowAthleteExcelModal] = useState<boolean>(false);
   const [showSendNotificationModal, setShowSendNotificationModal] = useState<boolean>(false);
   const [inspectedAthlete, setInspectedAthlete] = useState<UserProfile | null>(null);
+  const [enteredDirectlyFromStaff, setEnteredDirectlyFromStaff] = useState<boolean>(false);
   const [autoOpenEvalModal, setAutoOpenEvalModal] = useState<boolean>(false);
   const [autoOpenBodyModal, setAutoOpenBodyModal] = useState<boolean>(false);
+  const [initialTestsSubTab, setInitialTestsSubTab] = useState<'evolution' | 'cooper' | 'endurance' | 'strength' | 'history' | null>(null);
+  const [initialBodySubTab, setInitialBodySubTab] = useState<'trends' | 'compare' | 'history' | 'photos' | null>(null);
+  const staffScrollTopRef = React.useRef<number>(0);
 
   const isStaff = currentUser.role === 'staff';
   // Strict Security Isolation:
@@ -144,6 +148,7 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
     currentTab,
     tabHistory,
     inspectedAthlete,
+    enteredDirectlyFromStaff,
     showReportModal,
     showShareStoryModal,
     showAthleteExcelModal,
@@ -153,6 +158,7 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
     currentTab,
     tabHistory,
     inspectedAthlete,
+    enteredDirectlyFromStaff,
     showReportModal,
     showShareStoryModal,
     showAthleteExcelModal,
@@ -162,8 +168,12 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
   // Clear any inspected athlete and reset tab when logged-in user changes (prevents session cross-contamination)
   React.useEffect(() => {
     setInspectedAthlete(null);
+    setEnteredDirectlyFromStaff(false);
     setAutoOpenEvalModal(false);
     setAutoOpenBodyModal(false);
+    setInitialTestsSubTab(null);
+    setInitialBodySubTab(null);
+    staffScrollTopRef.current = 0;
     setCurrentTab('dashboard');
     setTabHistory(['dashboard']);
   }, [currentUser.id]);
@@ -191,14 +201,48 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
   const latestStrengthEval = [...userEvals].reverse().find(e => (e.strengthRecords?.length || 0) > 0) || latestEval;
   const latestAerobicEval = [...userEvals].reverse().find(e => !(e.cooperTest?.sessionOmitted || e.cooperTest?.statusReason === 'Jornada Solo Fuerza 1RM')) || latestEval;
 
+  const saveStaffScrollIfOnStaff = React.useCallback(() => {
+    if (stateRef.current.currentTab === 'staff' && typeof window !== 'undefined') {
+      staffScrollTopRef.current = window.scrollY;
+    }
+  }, []);
+
+  const returnToStaff = React.useCallback(() => {
+    setAutoOpenEvalModal(false);
+    setAutoOpenBodyModal(false);
+    setInitialTestsSubTab(null);
+    setInitialBodySubTab(null);
+    setInspectedAthlete(null);
+    setEnteredDirectlyFromStaff(false);
+    setCurrentTab('staff');
+    if (typeof window !== 'undefined') {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: staffScrollTopRef.current, behavior: 'auto' });
+        });
+      });
+    }
+  }, []);
+
   // Navigation handlers with History Stack + native Back gesture support
   const handleNavigateTab = (tab: 'dashboard' | 'body' | 'tests' | 'membership' | 'staff' | 'privacy') => {
     if (tab === currentTab) return;
     if (tab === 'staff' && !isStaff) return; // Strict role-based guard
-    if (tab !== 'tests') setAutoOpenEvalModal(false);
-    if (tab !== 'body') setAutoOpenBodyModal(false);
+    saveStaffScrollIfOnStaff();
+    if (tab !== 'tests') {
+      setAutoOpenEvalModal(false);
+      setInitialTestsSubTab(null);
+    }
+    if (tab !== 'body') {
+      setAutoOpenBodyModal(false);
+      setInitialBodySubTab(null);
+    }
     pushNavEntry(tab);
     setTabHistory(prev => [...prev, tab]);
+    if (tab === 'staff') {
+      returnToStaff();
+      return;
+    }
     setCurrentTab(tab);
   };
 
@@ -215,12 +259,15 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
 
     // 2. If inspecting an athlete, step back cleanly
     if (s.inspectedAthlete) {
+      if (s.enteredDirectlyFromStaff) {
+        returnToStaff();
+        return;
+      }
       if (s.currentTab !== 'dashboard') {
         setCurrentTab('dashboard');
         return;
       } else {
-        setInspectedAthlete(null);
-        setCurrentTab('staff');
+        returnToStaff();
         return;
       }
     }
@@ -231,11 +278,15 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
       nextHistory.pop();
       const previous = nextHistory[nextHistory.length - 1];
       setTabHistory(nextHistory);
-      setCurrentTab(previous);
+      if (previous === 'staff') {
+        returnToStaff();
+      } else {
+        setCurrentTab(previous);
+      }
     } else {
       setCurrentTab('dashboard');
     }
-  }, []);
+  }, [returnToStaff]);
 
   React.useEffect(() => {
     const onPopState = () => {
@@ -266,8 +317,12 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
   }, [handleGoBack]);
 
   const handleGoHome = () => {
+    saveStaffScrollIfOnStaff();
     setAutoOpenEvalModal(false);
     setAutoOpenBodyModal(false);
+    setInitialTestsSubTab(null);
+    setInitialBodySubTab(null);
+    setEnteredDirectlyFromStaff(false);
     if (inspectedAthlete) {
       setInspectedAthlete(null);
     }
@@ -276,33 +331,54 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
   };
 
   const handleSelectUserToInspect = (user: UserProfile) => {
+    saveStaffScrollIfOnStaff();
     pushNavEntry(`inspect-${user.id}`);
     setInspectedAthlete(user);
+    setEnteredDirectlyFromStaff(false);
     setAutoOpenEvalModal(false);
     setAutoOpenBodyModal(false);
+    setInitialTestsSubTab(null);
+    setInitialBodySubTab(null);
     setTabHistory(prev => [...prev, 'dashboard']);
     setCurrentTab('dashboard');
   };
 
-  const handleOpenEvaluationForUser = (user: UserProfile) => {
+  const handleOpenEvaluationForUser = (
+    user: UserProfile,
+    options?: { mode?: 'view' | 'capture'; tab?: 'evolution' | 'history' }
+  ) => {
+    saveStaffScrollIfOnStaff();
+    const shouldOpenModal = options?.mode !== 'view';
     pushNavEntry(`eval-${user.id}`);
     setInspectedAthlete(user);
-    setAutoOpenEvalModal(true);
+    setEnteredDirectlyFromStaff(true);
+    setAutoOpenEvalModal(shouldOpenModal);
     setAutoOpenBodyModal(false);
+    setInitialTestsSubTab(options?.tab ?? (shouldOpenModal ? 'evolution' : 'history'));
+    setInitialBodySubTab(null);
     setTabHistory(prev => [...prev, 'tests']);
     setCurrentTab('tests');
   };
 
-  const handleOpenBodyCompForUser = (user: UserProfile) => {
+  const handleOpenBodyCompForUser = (
+    user: UserProfile,
+    options?: { mode?: 'view' | 'capture'; tab?: 'trends' | 'history' }
+  ) => {
+    saveStaffScrollIfOnStaff();
+    const shouldOpenModal = options?.mode !== 'view';
     pushNavEntry(`body-${user.id}`);
     setInspectedAthlete(user);
-    setAutoOpenBodyModal(true);
+    setEnteredDirectlyFromStaff(true);
+    setAutoOpenBodyModal(shouldOpenModal);
     setAutoOpenEvalModal(false);
+    setInitialBodySubTab(options?.tab ?? (shouldOpenModal ? 'trends' : 'history'));
+    setInitialTestsSubTab(null);
     setTabHistory(prev => [...prev, 'body']);
     setCurrentTab('body');
   };
 
   const handleOpenReportForUser = (user: UserProfile) => {
+    saveStaffScrollIfOnStaff();
     pushNavEntry(`report-${user.id}`);
     setInspectedAthlete(user);
     setShowReportModal(true);
@@ -332,10 +408,7 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
             </span>
           </div>
           <button
-            onClick={() => {
-              setInspectedAthlete(null);
-              setCurrentTab('staff');
-            }}
+            onClick={returnToStaff}
             className="px-2.5 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-neutral-200 border border-neutral-700 font-semibold transition-colors flex items-center gap-1 shadow-sm active:scale-95"
           >
             <ArrowLeft className="w-3 h-3 text-blue-400" />
@@ -455,10 +528,10 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
             <button
               onClick={handleGoBack}
               className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700/80 hover:border-blue-500/50 font-semibold text-xs flex items-center gap-1.5 transition-all active:scale-95 shadow-sm"
-              title="Volver a la pantalla anterior"
+              title={inspectedAthlete && enteredDirectlyFromStaff ? 'Regresar directo al Panel Staff' : 'Volver a la pantalla anterior'}
             >
               <ArrowLeft className="w-3.5 h-3.5 text-blue-400" />
-              <span>Volver</span>
+              <span>{inspectedAthlete && enteredDirectlyFromStaff ? 'Volver a Staff' : 'Volver'}</span>
             </button>
 
             <button
@@ -468,10 +541,10 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
                   ? 'bg-blue-600/25 border-blue-500/60 text-blue-300 font-bold'
                   : 'bg-neutral-800 hover:bg-neutral-700 text-neutral-300 border-neutral-700/80 hover:text-white'
               }`}
-              title="Ir a la pantalla principal (Inicio)"
+              title={inspectedAthlete ? 'Salir del expediente y volver a mi Inicio personal' : 'Ir a la pantalla principal (Inicio)'}
             >
               <Home className="w-3.5 h-3.5 text-blue-400" />
-              <span>Inicio</span>
+              <span>{inspectedAthlete ? 'Mi Inicio' : 'Inicio'}</span>
             </button>
 
             {/* Breadcrumb Display */}
@@ -553,8 +626,10 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
             loggedStaffUser={isStaff ? currentUser : null}
             isStaffUser={isStaff}
             initialOpenAddModal={autoOpenBodyModal}
+            initialSubTab={initialBodySubTab}
             allAthletes={isStaff ? users.filter(u => u.role === 'athlete') : []}
             onSelectNextAthlete={isStaff ? ((next) => setInspectedAthlete(next)) : undefined}
+            onReturnToStaff={isStaff ? returnToStaff : undefined}
           />
         )}
 
@@ -569,13 +644,10 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
             loggedStaffUser={isStaff ? currentUser : null}
             isStaffUser={isStaff}
             initialOpenAddModal={autoOpenEvalModal}
+            initialSubTab={initialTestsSubTab}
             allAthletes={isStaff ? users.filter(u => u.role === 'athlete') : []}
             onSelectNextAthlete={isStaff ? ((next) => setInspectedAthlete(next)) : undefined}
-            onReturnToStaff={isStaff ? (() => {
-              setAutoOpenEvalModal(false);
-              setInspectedAthlete(null);
-              setCurrentTab('staff');
-            }) : undefined}
+            onReturnToStaff={isStaff ? returnToStaff : undefined}
           />
         )}
 
@@ -588,34 +660,36 @@ export const KinetixResponsiveApp: React.FC<KinetixResponsiveAppProps> = ({
           />
         )}
 
-        {currentTab === 'staff' && isStaff && (
-          <StaffManagementView
-            currentUser={currentUser}
-            users={users}
-            bodyCompRecords={bodyCompRecords}
-            evaluations={evaluations}
-            onSelectUserToInspect={handleSelectUserToInspect}
-            onCreateUserByEmail={onCreateUserByEmail}
-            onCreateStaffMember={onCreateStaffMember}
-            onDeleteStaffMember={onDeleteStaffMember}
-            onOpenTestEntryForUser={handleOpenEvaluationForUser}
-            onOpenBodyCompForUser={handleOpenBodyCompForUser}
-            onOpenReportForUser={handleOpenReportForUser}
-            onOpenSendNotification={() => setShowSendNotificationModal(true)}
-            onSendBatchNotification={onSendBatchNotification}
-            onUpdateUserMembership={onUpdateUserMembership}
-            onDeleteAthlete={onDeleteAthlete}
-            onUpdateAthleteProfile={onUpdateAthleteProfile}
-            onClearDemoAthletes={onClearDemoAthletes}
-            onRestoreDemoAthletes={onRestoreDemoAthletes}
-            onBackToDashboard={handleGoHome}
-            onSwitchUser={onSwitchUser}
-            consentHistory={consentHistory}
-            onAddEvaluation={onAddEvaluation}
-            onUpdateEvaluation={onUpdateEvaluation}
-            onRefreshFromCloud={onRefreshFromCloud}
-            onArchiveOldYearRecords={onArchiveOldYearRecords}
-          />
+        {isStaff && (
+          <div className={currentTab === 'staff' ? 'block' : 'hidden'} aria-hidden={currentTab !== 'staff'}>
+            <StaffManagementView
+              currentUser={currentUser}
+              users={users}
+              bodyCompRecords={bodyCompRecords}
+              evaluations={evaluations}
+              onSelectUserToInspect={handleSelectUserToInspect}
+              onCreateUserByEmail={onCreateUserByEmail}
+              onCreateStaffMember={onCreateStaffMember}
+              onDeleteStaffMember={onDeleteStaffMember}
+              onOpenTestEntryForUser={handleOpenEvaluationForUser}
+              onOpenBodyCompForUser={handleOpenBodyCompForUser}
+              onOpenReportForUser={handleOpenReportForUser}
+              onOpenSendNotification={() => setShowSendNotificationModal(true)}
+              onSendBatchNotification={onSendBatchNotification}
+              onUpdateUserMembership={onUpdateUserMembership}
+              onDeleteAthlete={onDeleteAthlete}
+              onUpdateAthleteProfile={onUpdateAthleteProfile}
+              onClearDemoAthletes={onClearDemoAthletes}
+              onRestoreDemoAthletes={onRestoreDemoAthletes}
+              onBackToDashboard={handleGoHome}
+              onSwitchUser={onSwitchUser}
+              consentHistory={consentHistory}
+              onAddEvaluation={onAddEvaluation}
+              onUpdateEvaluation={onUpdateEvaluation}
+              onRefreshFromCloud={onRefreshFromCloud}
+              onArchiveOldYearRecords={onArchiveOldYearRecords}
+            />
+          </div>
         )}
 
         {/* VIEW 6: AVISO DE PRIVACIDAD INTEGRAL DIGITAL (Permanent Tab) */}

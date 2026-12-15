@@ -41,8 +41,10 @@ interface BodyCompositionViewProps {
   loggedStaffUser?: UserProfile | null;
   isStaffUser?: boolean;
   initialOpenAddModal?: boolean;
+  initialSubTab?: 'trends' | 'compare' | 'history' | 'photos' | null;
   allAthletes?: UserProfile[];
   onSelectNextAthlete?: (next: UserProfile) => void;
+  onReturnToStaff?: () => void;
 }
 
 export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
@@ -55,8 +57,10 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
   loggedStaffUser,
   isStaffUser,
   initialOpenAddModal,
+  initialSubTab,
   allAthletes,
   onSelectNextAthlete,
+  onReturnToStaff,
 }) => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showRenphoGuide, setShowRenphoGuide] = useState(false);
@@ -69,7 +73,8 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
   const [editRecordedDate, setEditRecordedDate] = useState<string>('');
   const [editNotes, setEditNotes] = useState<string>('');
   const [editSuccessToast, setEditSuccessToast] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'trends' | 'compare' | 'history' | 'photos'>('trends');
+  const [saveNextError, setSaveNextError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'trends' | 'compare' | 'history' | 'photos'>(initialSubTab || 'trends');
   const [chartMetric, setChartMetric] = useState<'all' | 'muscle' | 'fat' | 'weight'>('all');
   const [bodyPeriodFilter, setBodyPeriodFilter] = useState<'3m' | '6m' | 'year' | 'all' | 'custom'>('all');
   const [customDateFrom, setCustomDateFrom] = useState<string>('');
@@ -126,11 +131,20 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
   useEffect(() => {
     if (initialOpenAddModal) {
       setShowAddModal(true);
+    } else if (initialOpenAddModal === false) {
+      setShowAddModal(false);
     }
   }, [initialOpenAddModal]);
 
+  useEffect(() => {
+    if (initialSubTab) {
+      setActiveTab(initialSubTab);
+    }
+  }, [initialSubTab]);
+
   // Permissions check: Is the person interacting a coach/staff member?
   const isStaffActing = Boolean(isStaffUser || loggedStaffUser?.role === 'staff');
+  const isInspectingAthlete = Boolean(isStaffActing && loggedStaffUser && loggedStaffUser.id !== currentUser.id);
 
   const getLocalTodayStr = (): string => {
     const now = new Date();
@@ -226,9 +240,10 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
 
   const handleSaveAndNext = () => {
     if (!weight) {
-      alert('Por favor ingresa el peso corporal antes de continuar con el siguiente alumno.');
+      setSaveNextError('Por favor ingresa el peso corporal antes de continuar con el siguiente alumno.');
       return;
     }
+    setSaveNextError(null);
 
     const numWeight = Number(weight);
     const numMuscleKg = Number(muscleKg) || 0;
@@ -282,14 +297,14 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
 
   return (
     <div className="space-y-4 pb-20 px-4 pt-2">
-      {/* Back to Dashboard Navigation Breadcrumb */}
-      {onBackToDashboard && (
+      {/* Back to Staff / Dashboard Navigation Breadcrumb */}
+      {(onReturnToStaff || onBackToDashboard) && (
         <button
-          onClick={onBackToDashboard}
+          onClick={isInspectingAthlete && onReturnToStaff ? onReturnToStaff : onBackToDashboard}
           className="inline-flex items-center gap-1.5 text-xs text-neutral-400 hover:text-white px-2.5 py-1 rounded-xl bg-neutral-900 border border-neutral-800 transition-all active:scale-95"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Volver al Inicio</span>
+          <span>{isInspectingAthlete && onReturnToStaff ? 'Volver a Panel Staff' : 'Volver al Inicio'}</span>
         </button>
       )}
 
@@ -319,10 +334,10 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
               type="button"
               onClick={() => handleOpenEditModal(latestRecord)}
               className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-blue-300 hover:text-white border border-neutral-700/80 text-xs font-semibold shadow-sm active:scale-95 transition-all"
-              title="Corregir y editar mi último pesaje registrado"
+              title="Corregir y editar el último pesaje registrado"
             >
               <Edit2 className="w-3.5 h-3.5 text-blue-400" />
-              <span>Editar Mi Peso</span>
+              <span>{isInspectingAthlete ? 'Editar Peso' : 'Editar Mi Peso'}</span>
             </button>
           )}
 
@@ -1557,6 +1572,11 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
               className="p-3 sm:p-4 bg-neutral-950/95 backdrop-blur-md border-t border-neutral-800 shrink-0 space-y-2"
               style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
             >
+              {saveNextError && (
+                <div className="p-2 rounded-xl bg-red-950/70 border border-red-700/60 text-red-200 text-[11px] font-medium">
+                  {saveNextError}
+                </div>
+              )}
               {/* Botón Principal: Guardar y Siguiente Alumno (EXCLUSIVO PARA STAFF EVALUANDO ATLETAS) */}
               {isStaffActing && athleteList.length > 1 && onSelectNextAthlete && nextAthlete && (
                 <button

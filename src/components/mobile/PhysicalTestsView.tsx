@@ -74,6 +74,7 @@ interface PhysicalTestsViewProps {
   loggedStaffUser?: UserProfile | null;
   isStaffUser?: boolean;
   initialOpenAddModal?: boolean;
+  initialSubTab?: 'evolution' | 'cooper' | 'endurance' | 'strength' | 'history' | null;
   allAthletes?: UserProfile[];
   onSelectNextAthlete?: (next: UserProfile) => void;
   onReturnToStaff?: () => void;
@@ -89,6 +90,7 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
   loggedStaffUser,
   isStaffUser,
   initialOpenAddModal,
+  initialSubTab,
   allAthletes,
   onSelectNextAthlete,
   onReturnToStaff,
@@ -97,7 +99,7 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
   const canEvaluate = Boolean(isStaffUser || loggedStaffUser?.role === 'staff');
 
   // Sub-tabs: 'evolution' (Visión General), 'cooper', 'endurance' (Resistencia por tiempo), 'strength' (1RM), 'history' (Historial Staff)
-  const [activeTab, setActiveTab] = useState<'evolution' | 'cooper' | 'endurance' | 'strength' | 'history'>('evolution');
+  const [activeTab, setActiveTab] = useState<'evolution' | 'cooper' | 'endurance' | 'strength' | 'history'>(initialSubTab || 'evolution');
   const [chartMetricTab, setChartMetricTab] = useState<'strength' | 'cooper' | 'endurance'>('strength');
   const [chartStrengthEx, setChartStrengthEx] = useState<'all' | 'squats' | 'deadlift' | 'hip_thrust' | 'horizontal_press' | 'pullups_or_rows'>('all');
   const [periodFilter, setPeriodFilter] = useState<'3m' | '6m' | 'year' | 'all' | 'custom'>('all');
@@ -123,17 +125,34 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
     ? allAthletes.filter(a => a.role === 'athlete')
     : [];
 
-  // Target Athlete for viewing/evaluation:
-  // Default to currentUser (Leslie) so she views and evaluates her own tests!
+  // Target Athlete for viewing/evaluation
   const [selectedAthleteId, setSelectedAthleteId] = useState<string>(currentUser.id);
 
   useEffect(() => {
     setSelectedAthleteId(currentUser.id);
   }, [currentUser.id]);
 
+  useEffect(() => {
+    if (initialSubTab) {
+      setActiveTab(initialSubTab);
+    }
+  }, [initialSubTab]);
+
+  const staffAccount = (loggedStaffUser?.role === 'staff'
+    ? loggedStaffUser
+    : (currentUser.role === 'staff' ? currentUser : null));
+
   const effectiveAthlete = !canEvaluate
     ? currentUser
-    : (athleteList.find(a => a.id === selectedAthleteId) || (selectedAthleteId === currentUser.id ? currentUser : null) || currentUser);
+    : (athleteList.find(a => a.id === selectedAthleteId) || (staffAccount && selectedAthleteId === staffAccount.id ? staffAccount : null) || (selectedAthleteId === currentUser.id ? currentUser : null) || currentUser);
+
+  const isViewingOwnProfile = staffAccount
+    ? effectiveAthlete.id === staffAccount.id
+    : effectiveAthlete.id === currentUser.id;
+
+  useEffect(() => {
+    setHistoryMonthFilter('all');
+  }, [effectiveAthlete.id]);
 
   const currentAthleteIndex = athleteList.findIndex(a => a.id === effectiveAthlete.id);
   const nextAthlete = athleteList.length > 0 && currentAthleteIndex !== -1
@@ -526,6 +545,8 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
   useEffect(() => {
     if (initialOpenAddModal && canEvaluate) {
       handleOpenAddModal();
+    } else if (initialOpenAddModal === false) {
+      setShowAddEvalModal(false);
     }
   }, [initialOpenAddModal, canEvaluate]);
 
@@ -1089,7 +1110,7 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                 title="Registrar una marca de fuerza (Peso Muerto, Sentadilla, etc.) en segundos"
               >
                 <Zap className="w-3.5 h-3.5 fill-neutral-950" />
-                <span>{effectiveAthlete.id === currentUser.id ? 'Evaluarme Express ⚡' : 'Express ⚡'}</span>
+                <span>{isViewingOwnProfile ? 'Evaluarme Express ⚡' : 'Express ⚡'}</span>
               </button>
 
               <button
@@ -1098,7 +1119,7 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                 className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold shadow-md shadow-red-500/25 active:scale-95 transition-all"
               >
                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>{effectiveAthlete.id === currentUser.id ? 'Evaluar Mi Test' : 'Evaluar Completo'}</span>
+                <span>{isViewingOwnProfile ? 'Evaluar Mi Test' : 'Evaluar Completo'}</span>
               </button>
             </div>
           ) : (
@@ -1114,17 +1135,17 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
       {/* COACH/STAFF PERSONAL PROGRESS & ATHLETE SELECTION BANNER */}
       {canEvaluate && (
         <div className={`p-3 rounded-2xl border flex flex-wrap items-center justify-between gap-3 shadow-md animate-fade-in ${
-          effectiveAthlete.id === currentUser.id
+          isViewingOwnProfile
             ? 'bg-gradient-to-r from-neutral-900 via-neutral-900 to-blue-950/40 border-blue-500/30'
             : 'bg-gradient-to-r from-neutral-900 via-neutral-900 to-red-950/40 border-red-500/30'
         }`}>
           <div className="flex items-center gap-2.5 flex-wrap">
             <div className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${
-              effectiveAthlete.id === currentUser.id
+              isViewingOwnProfile
                 ? 'bg-blue-600/20 border-blue-500/40 text-blue-400'
                 : 'bg-red-600/20 border-red-500/40 text-red-400'
             }`}>
-              {effectiveAthlete.id === currentUser.id ? (
+              {isViewingOwnProfile ? (
                 <ShieldCheck className="w-4 h-4" />
               ) : (
                 <Dumbbell className="w-4 h-4" />
@@ -1133,19 +1154,23 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
 
             <div>
               <span className={`text-[10px] font-bold uppercase tracking-wider block ${
-                effectiveAthlete.id === currentUser.id ? 'text-blue-400' : 'text-neutral-400'
+                isViewingOwnProfile ? 'text-blue-400' : 'text-neutral-400'
               }`}>
-                {effectiveAthlete.id === currentUser.id 
-                  ? '⭐ Mis Pruebas Personales (Dueña / Coach)' 
-                  : 'Modo Entrenador · Alumno a Evaluar:'}
+                {isViewingOwnProfile
+                  ? '⭐ Mis Pruebas Personales (Dueña / Coach)'
+                  : 'Modo Entrenador · Cambiar Alumno Rápido:'}
               </span>
 
-              <div className="flex items-center gap-2 mt-0.5">
+              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 <select
                   value={effectiveAthlete.id}
                   onChange={(e) => {
                     const newId = e.target.value;
                     setSelectedAthleteId(newId);
+                    if (staffAccount && newId === staffAccount.id && onSelectNextAthlete) {
+                      onSelectNextAthlete(staffAccount);
+                      return;
+                    }
                     const found = athleteList.find(a => a.id === newId);
                     if (found && onSelectNextAthlete) {
                       onSelectNextAthlete(found);
@@ -1153,11 +1178,13 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                   }}
                   className="bg-neutral-950 border border-neutral-700 hover:border-amber-500/60 rounded-xl px-2.5 py-1 text-xs text-white font-bold outline-none focus:border-amber-500 transition-colors cursor-pointer"
                 >
-                  <optgroup label="⭐ Mi Perfil Personal (Coach / Dueña)">
-                    <option value={currentUser.id}>
-                      ⭐ {currentUser.name} (Mis marcas personales)
-                    </option>
-                  </optgroup>
+                  {staffAccount && (
+                    <optgroup label="⭐ Mi Perfil Personal (Coach / Dueña)">
+                      <option value={staffAccount.id}>
+                        ⭐ {staffAccount.name} (Mis marcas personales)
+                      </option>
+                    </optgroup>
+                  )}
                   {athleteList.length > 0 && (
                     <optgroup label="Alumnos del Gimnasio">
                       {athleteList.map(a => (
@@ -1169,18 +1196,21 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
                   )}
                 </select>
 
-                {effectiveAthlete.id !== currentUser.id && (
+                {!isViewingOwnProfile && staffAccount && (
                   <button
                     type="button"
-                    onClick={() => setSelectedAthleteId(currentUser.id)}
+                    onClick={() => {
+                      setSelectedAthleteId(staffAccount.id);
+                      if (onSelectNextAthlete) onSelectNextAthlete(staffAccount);
+                    }}
                     className="px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-blue-300 text-[11px] font-semibold border border-neutral-700 transition-all active:scale-95"
                     title="Volver a ver y evaluar mis propias pruebas"
                   >
-                    <span>👤 Volver a Mí</span>
+                    <span>👤 Mis Pruebas</span>
                   </button>
                 )}
 
-                {effectiveAthlete.id !== currentUser.id && nextAthlete && (
+                {!isViewingOwnProfile && nextAthlete && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1198,17 +1228,19 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onReturnToStaff || onBackToDashboard}
-              className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm active:scale-95"
-              title="Ir al Panel de Staff para evaluar grupos de alumnos en tanda"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Evaluar Alumnos (Ir a Panel Staff) ➔</span>
-            </button>
-          </div>
+          {isViewingOwnProfile && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onReturnToStaff || onBackToDashboard}
+                className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm active:scale-95"
+                title="Ir al Panel de Staff para evaluar alumnos"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Ir a Panel Staff ➔</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
