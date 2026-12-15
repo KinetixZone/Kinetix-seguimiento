@@ -24,6 +24,7 @@ import {
   getEffectiveStrength1RMKg,
   resolveLatestStrengthPillars,
 } from '../../utils/evaluationHelpers';
+import { useModalBackHandler } from '../../utils/useModalBackHandler';
 import { 
   Heart, 
   Dumbbell, 
@@ -174,6 +175,16 @@ export const PhysicalTestsView: React.FC<PhysicalTestsViewProps> = ({
 
   // Express Strength/PR Capture State (Captura Rápida de Fuerza)
   const [showExpressModal, setShowExpressModal] = useState(false);
+
+  useModalBackHandler(
+    Boolean(evalToDelete || editingEval || showAddEvalModal || showExpressModal),
+    () => {
+      if (evalToDelete) { setEvalToDelete(null); return; }
+      if (editingEval) { setEditingEval(null); return; }
+      if (showAddEvalModal) { setShowAddEvalModal(false); return; }
+      if (showExpressModal) { setShowExpressModal(false); }
+    }
+  );
   const [expressTargetUserId, setExpressTargetUserId] = useState<string>(effectiveAthlete.id);
   const [expressDate, setExpressDate] = useState<string>(() => getLocalTodayStr());
   const [expressExerciseId, setExpressExerciseId] = useState<'deadlift' | 'squats' | 'hip_thrust' | 'horizontal_press' | 'pullups_or_rows'>('deadlift');

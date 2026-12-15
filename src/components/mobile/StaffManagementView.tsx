@@ -13,6 +13,7 @@ import {
 } from '../../types';
 import { CURRENT_PRIVACY_NOTICE_VERSION } from '../../data/privacyNoticeContent';
 import { getPaymentGroup, PAYMENT_COLOR_GROUPS, PaymentColorCode, NO_CUTOFF_CONFIG } from '../../utils/paymentColorCodes';
+import { useModalBackHandler } from '../../utils/useModalBackHandler';
 import { ExcelExportModal } from '../common/ExcelExportModal';
 import { AnnualArchiveModal } from '../common/AnnualArchiveModal';
 import { UserAvatar } from '../common/UserAvatar';
@@ -375,6 +376,38 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
 
   // Batch evaluation grid modal state ("Evaluar a Todos de un Jalón")
   const [showBatchEvaluationGrid, setShowBatchEvaluationGrid] = useState<boolean>(false);
+
+  useModalBackHandler(
+    Boolean(
+      athleteToShareWhatsApp ||
+      athleteToEditWeights ||
+      selectedAthleteForPayment ||
+      showExpressModal ||
+      showBatchEvaluationGrid ||
+      showCreateModal ||
+      showCreateStaffModal ||
+      showSupabaseModal ||
+      showAnnualArchiveModal ||
+      showExportModal
+    ),
+    () => {
+      if (athleteToShareWhatsApp) { setAthleteToShareWhatsApp(null); return; }
+      if (athleteToEditWeights) {
+        setAthleteToEditWeights(null);
+        setQuickEditExistingEvalId(null);
+        setQuickEditLatestEval(null);
+        return;
+      }
+      if (selectedAthleteForPayment) { setSelectedAthleteForPayment(null); return; }
+      if (showExpressModal) { setShowExpressModal(false); return; }
+      if (showBatchEvaluationGrid) { setShowBatchEvaluationGrid(false); return; }
+      if (showCreateModal) { setShowCreateModal(false); return; }
+      if (showCreateStaffModal) { setShowCreateStaffModal(false); return; }
+      if (showSupabaseModal) { setShowSupabaseModal(false); return; }
+      if (showAnnualArchiveModal) { setShowAnnualArchiveModal(false); return; }
+      if (showExportModal) { setShowExportModal(false); }
+    }
+  );
 
   // NA Presets for fast selection in StaffManagementView
   const NA_PRESETS = [
@@ -3941,20 +3974,6 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                     <span>Ver como Alumno</span>
                   </button>
 
-                  {onOpenBodyCompForUser && (
-                    <button
-                      onClick={() => {
-                        const hasBody = bodyCompRecords.some(b => b.userId === athlete.id);
-                        onOpenBodyCompForUser(athlete, { mode: hasBody ? 'view' : 'capture', tab: hasBody ? 'history' : 'trends' });
-                      }}
-                      className="px-2 py-1 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700/60 text-blue-300 text-[11px] font-medium transition-colors flex items-center gap-1 shadow-sm active:scale-95"
-                      title="Consultar o registrar Bioimpedancia Renpho"
-                    >
-                      <Scale className="w-3 h-3 text-blue-400" />
-                      <span>Cuerpo</span>
-                    </button>
-                  )}
-
                   <button
                     type="button"
                     onClick={() => handleOpenExpressForStaff('single', athlete.id)}
@@ -6614,41 +6633,75 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
               </button>
             </div>
 
-            {/* Selector rápido: Nueva Evaluación vs Corregir Registro Previo */}
-            {quickEditLatestEval && (
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-neutral-950 border border-neutral-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const cycleDate = getEffectiveCycleDate(globalEvalDate);
-                    const matchCycle = evaluations.find(e => e.userId === athleteToEditWeights.id && e.evaluationDate === cycleDate);
-                    if (matchCycle) {
-                      populateQuickEditFields(athleteToEditWeights.id, cycleDate, matchCycle.id, matchCycle);
-                    } else {
-                      populateQuickEditFields(athleteToEditWeights.id, cycleDate, null, quickEditLatestEval);
-                    }
-                  }}
-                  className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    !quickEditExistingEvalId || quickEditExistingEvalId !== quickEditLatestEval.id
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'text-neutral-400 hover:text-white'
-                  }`}
-                >
-                  ➕ Nueva Evaluación ({getEffectiveCycleDate(globalEvalDate).slice(5)})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => populateQuickEditFields(athleteToEditWeights.id, quickEditLatestEval.evaluationDate, quickEditLatestEval.id, quickEditLatestEval)}
-                  className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    quickEditExistingEvalId === quickEditLatestEval.id
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-neutral-400 hover:text-white'
-                  }`}
-                >
-                  ✏️ Corregir del {quickEditLatestEval.evaluationDate}
-                </button>
-              </div>
-            )}
+            {/* Selector rápido: Nueva Evaluación vs Corregir Cualquier Mes Guardado */}
+            {athleteToEditWeights && (() => {
+              const athleteSavedEvals = evaluations
+                .filter(e => e.userId === athleteToEditWeights.id)
+                .sort((a, b) => b.evaluationDate.localeCompare(a.evaluationDate));
+              if (athleteSavedEvals.length === 0) return null;
+              return (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-neutral-950 border border-neutral-800">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cycleDate = getEffectiveCycleDate(globalEvalDate);
+                        const matchCycle = evaluations.find(e => e.userId === athleteToEditWeights.id && e.evaluationDate === cycleDate);
+                        if (matchCycle) {
+                          populateQuickEditFields(athleteToEditWeights.id, cycleDate, matchCycle.id, matchCycle);
+                        } else {
+                          populateQuickEditFields(athleteToEditWeights.id, cycleDate, null, quickEditLatestEval || athleteSavedEvals[0]);
+                        }
+                      }}
+                      className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                        !quickEditExistingEvalId
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      ➕ Nueva ({getEffectiveCycleDate(globalEvalDate).slice(5)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = quickEditLatestEval || athleteSavedEvals[0];
+                        populateQuickEditFields(athleteToEditWeights.id, target.evaluationDate, target.id, target);
+                      }}
+                      className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                        Boolean(quickEditExistingEvalId)
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      ✏️ Corregir Mes Guardado
+                    </button>
+                  </div>
+
+                  {athleteSavedEvals.length > 1 && (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-neutral-950 border border-neutral-800">
+                      <span className="text-[11px] text-neutral-400 font-medium shrink-0">Elegir mes guardado:</span>
+                      <select
+                        value={quickEditExistingEvalId || ''}
+                        onChange={(e) => {
+                          const chosen = athleteSavedEvals.find(ev => ev.id === e.target.value);
+                          if (chosen) {
+                            populateQuickEditFields(athleteToEditWeights.id, chosen.evaluationDate, chosen.id, chosen);
+                          }
+                        }}
+                        className="bg-neutral-900 border border-neutral-700 rounded-lg px-2 py-1 text-[11px] text-white font-mono font-semibold outline-none focus:border-blue-500 cursor-pointer max-w-[200px]"
+                      >
+                        <option value="" disabled>-- Selecciona fecha --</option>
+                        {athleteSavedEvals.map((ev, idx) => (
+                          <option key={ev.id} value={ev.id}>
+                            {ev.evaluationDate}{idx === 0 ? ' (Más reciente)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Fecha de la Evaluación (Compact Bar) */}
             <div className="flex items-center justify-between p-2.5 rounded-xl bg-neutral-950 border border-neutral-800 gap-2">

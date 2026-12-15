@@ -9,6 +9,7 @@ import {
 } from '../../utils/fitnessCalculations';
 import { PrivateProgressPhotosView } from './PrivateProgressPhotosView';
 import { BodyScanSilhouette } from '../common/BodyScanSilhouette';
+import { useModalBackHandler } from '../../utils/useModalBackHandler';
 import { 
   Scale, 
   Plus, 
@@ -66,6 +67,16 @@ export const BodyCompositionView: React.FC<BodyCompositionViewProps> = ({
   const [showRenphoGuide, setShowRenphoGuide] = useState(false);
   const [recordToDelete, setRecordToDelete] = useState<BodyCompositionRecord | null>(null);
   const [recordToEdit, setRecordToEdit] = useState<BodyCompositionRecord | null>(null);
+
+  useModalBackHandler(
+    Boolean(recordToDelete || recordToEdit || showAddModal || showRenphoGuide),
+    () => {
+      if (recordToDelete) { setRecordToDelete(null); return; }
+      if (recordToEdit) { setRecordToEdit(null); return; }
+      if (showAddModal) { setShowAddModal(false); return; }
+      if (showRenphoGuide) { setShowRenphoGuide(false); }
+    }
+  );
   const [editWeight, setEditWeight] = useState<number | ''>('');
   const [editMuscleKg, setEditMuscleKg] = useState<number | ''>('');
   const [editBodyFat, setEditBodyFat] = useState<number | ''>('');
