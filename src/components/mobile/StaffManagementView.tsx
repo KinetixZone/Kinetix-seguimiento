@@ -5254,6 +5254,17 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                             ...selectedAthleteForPayment.emergencyContact,
                             name: editEmergencyName,
                             phone: editEmergencyPhone,
+                            waiver: selectedAthleteForPayment.emergencyContact?.waiver
+                              ? {
+                                  ...selectedAthleteForPayment.emergencyContact.waiver,
+                                  emergencyContactName:
+                                    editEmergencyName.trim() ||
+                                    selectedAthleteForPayment.emergencyContact.waiver.emergencyContactName,
+                                  emergencyContactPhone:
+                                    editEmergencyPhone.trim() ||
+                                    selectedAthleteForPayment.emergencyContact.waiver.emergencyContactPhone,
+                                }
+                              : undefined,
                           } : undefined
                         });
                       }

@@ -260,6 +260,38 @@ export const LiabilityWaiverModal: React.FC<LiabilityWaiverModalProps> = ({
     onSaveWaiver(record, waiverType === 'minor', waiverType === 'minor' ? (cleanTutor || undefined) : undefined);
   };
 
+  const handleUpdateMedicalOnly = () => {
+    if (!existing?.signedAt) return;
+    const cleanAthlete = athleteName.trim() || targetUser.name;
+    const cleanTutor = tutorName.trim();
+    const isPhys = existing.signedMethod === 'physical_paper';
+
+    const record: LiabilityWaiverRecord = {
+      ...existing,
+      waiverType,
+      athleteName: cleanAthlete,
+      tutorName: waiverType === 'minor' ? (cleanTutor || undefined) : undefined,
+      signedByName: isPhys
+        ? waiverType === 'minor'
+          ? cleanTutor || existing.signedByName || 'Padre / Tutor (Archivo Físico)'
+          : cleanAthlete
+        : existing.signedByName,
+      bloodType: bloodType.trim() || (isPhys ? 'Ver archivo físico' : existing.bloodType),
+      allergies: allergies.trim() || 'Ninguna',
+      medicalConditions: medicalConditions.trim() || 'Ninguno',
+      emergencyContactName:
+        emergencyContactName.trim() ||
+        targetUser.emergencyContact?.name ||
+        (isPhys ? 'Ver archivo físico' : existing.emergencyContactName),
+      emergencyContactPhone:
+        emergencyContactPhone.trim() ||
+        targetUser.emergencyContact?.phone ||
+        (isPhys ? 'Ver archivo físico' : existing.emergencyContactPhone),
+    };
+
+    onSaveWaiver(record, waiverType === 'minor', waiverType === 'minor' ? (cleanTutor || undefined) : undefined);
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="w-full max-w-2xl bg-neutral-900 border border-neutral-800 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh] animate-scale-up">
@@ -597,15 +629,30 @@ export const LiabilityWaiverModal: React.FC<LiabilityWaiverModalProps> = ({
           style={{ paddingBottom: 'max(0.9rem, env(safe-area-inset-bottom))' }}
         >
           {isStaffAssisting ? (
-            <button
-              type="button"
-              onClick={handleMarkPhysicalPaper}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-600/50 text-emerald-200 font-bold text-[11px] flex items-center justify-center gap-1.5 transition-all"
-              title="Guardar indicando que ya entregó su hoja física firmada en el gimnasio"
-            >
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              <span>✓ Ya firmó en Físico</span>
-            </button>
+            <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
+              {existing?.signedAt && (
+                <button
+                  type="button"
+                  onClick={handleUpdateMedicalOnly}
+                  className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 shadow-lg transition-all"
+                  title="Actualizar tipo de sangre, alergias, padecimientos o contacto sin borrar la firma actual"
+                >
+                  <ShieldCheck className="w-4 h-4 text-white shrink-0" />
+                  <span>✓ Guardar Ficha Médica (Conservar Firma)</span>
+                </button>
+              )}
+              {(!existing?.signedAt || existing.signedMethod !== 'physical_paper') && (
+                <button
+                  type="button"
+                  onClick={handleMarkPhysicalPaper}
+                  className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-600/50 text-emerald-200 font-bold text-[11px] flex items-center justify-center gap-1.5 transition-all"
+                  title="Guardar indicando que ya entregó su hoja física firmada en el gimnasio"
+                >
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>✓ Ya firmó en Físico</span>
+                </button>
+              )}
+            </div>
           ) : allowDismiss && onDismissForSession ? (
             <button
               type="button"
@@ -626,7 +673,7 @@ export const LiabilityWaiverModal: React.FC<LiabilityWaiverModalProps> = ({
             onClick={handleSubmit}
             className="w-full sm:w-auto order-1 sm:order-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-500 hover:to-emerald-500 text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all"
           >
-            <span>Firmar y Guardar Carta</span>
+            <span>{isStaffAssisting && existing?.signedAt ? 'Re-firmar Carta' : 'Firmar y Guardar Carta'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
