@@ -66,6 +66,7 @@ interface UserProfileAndLogoModalProps {
   onLogout: () => void;
   onClose: () => void;
   onOpenPrivacyPolicy?: () => void;
+  onOpenLiabilityWaiver?: () => void;
 }
 
 export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = ({
@@ -76,6 +77,7 @@ export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = (
   onLogout,
   onClose,
   onOpenPrivacyPolicy,
+  onOpenLiabilityWaiver,
 }) => {
   const [avatarSuccess, setAvatarSuccess] = useState(false);
   const [logoSuccess, setLogoSuccess] = useState(false);
@@ -584,6 +586,34 @@ export const UserProfileAndLogoModal: React.FC<UserProfileAndLogoModalProps> = (
               </div>
               <span className="text-[10px] text-blue-400 font-bold group-hover:translate-x-0.5 transition-transform">&rarr;</span>
             </button>
+
+            {onOpenLiabilityWaiver && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenLiabilityWaiver();
+                }}
+                className="w-full p-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-left flex items-center justify-between transition-colors group"
+              >
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className={`w-4 h-4 ${currentUser.emergencyContact?.waiver?.signedAt ? 'text-emerald-400' : 'text-amber-400'}`} />
+                  <div>
+                    <strong className="text-xs text-white block">
+                      Carta Responsiva &amp; Ficha Médica
+                    </strong>
+                    <span className="text-[10px] text-neutral-400 block">
+                      {currentUser.emergencyContact?.waiver?.signedAt
+                        ? `Firmada (${currentUser.emergencyContact.waiver.waiverType === 'minor' ? 'Menor / Tutor' : 'Adulto'}) · Ver o imprimir PDF`
+                        : 'Pendiente de firma · Firmar en 1 minuto'}
+                    </span>
+                  </div>
+                </div>
+                <span className={`text-[10px] font-bold group-hover:translate-x-0.5 transition-transform ${currentUser.emergencyContact?.waiver?.signedAt ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {currentUser.emergencyContact?.waiver?.signedAt ? 'Ver' : 'Firmar'} &rarr;
+                </span>
+              </button>
+            )}
           </div>
         </div>
 

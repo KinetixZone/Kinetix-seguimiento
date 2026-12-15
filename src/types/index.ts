@@ -6,6 +6,25 @@ export type MembershipStatus = 'active' | 'expiring_soon' | 'expired' | 'suspend
 
 export type Gender = 'male' | 'female';
 
+export interface LiabilityWaiverRecord {
+  waiverId: string;
+  waiverType: 'adult' | 'minor';
+  waiverVersion: string;
+  signedByName: string; // Alumno si es adulto, Tutor(a) si es menor
+  athleteName: string;
+  tutorName?: string;
+  bloodType: string;
+  allergies: string;
+  medicalConditions: string;
+  emergencyContactName: string;
+  emergencyContactPhone: string;
+  signatureDataUrl: string;
+  signedAt: string; // ISO timestamp
+  signedDateDisplay: string;
+  signedMethod?: 'digital_signature' | 'physical_paper';
+  physicalNote?: string;
+}
+
 export interface UserProfile {
   id: string;
   name: string;
@@ -22,6 +41,9 @@ export interface UserProfile {
     name: string;
     phone: string;
     relationship: string;
+    isMinor?: boolean;
+    tutorName?: string;
+    waiver?: LiabilityWaiverRecord;
   };
   membership: MembershipInfo;
   createdAt: string;

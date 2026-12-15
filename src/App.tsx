@@ -7,7 +7,10 @@ import { InAppNotificationCenter } from './components/common/InAppNotificationCe
 import { SendNotificationModal } from './components/common/SendNotificationModal';
 import { PrivacyConsentModal } from './components/common/PrivacyConsentModal';
 import { PrivacyPolicyViewerModal } from './components/common/PrivacyPolicyViewerModal';
+import { LiabilityWaiverModal } from './components/common/LiabilityWaiverModal';
+import { LiabilityWaiverViewerModal } from './components/common/LiabilityWaiverViewerModal';
 import { CURRENT_PRIVACY_NOTICE_VERSION } from './data/privacyNoticeContent';
+import { CURRENT_LIABILITY_WAIVER_VERSION, formatMexicoCityDateParts } from './data/liabilityWaiverContent';
 import { saveConsentRecord } from './services/privacyConsentService';
 import { 
   INITIAL_USERS, 
@@ -25,7 +28,8 @@ import {
   KinetixPlanName,
   PushNotificationSimulation,
   BrandTheme,
-  PrivacyConsentRecord
+  PrivacyConsentRecord,
+  LiabilityWaiverRecord
 } from './types';
 import { isAerobicOmittedEval, resolveLatestStrengthPillars } from './utils/evaluationHelpers';
 import { 
@@ -81,6 +85,9 @@ export default function App() {
   // Privacy Policy & Consent State
   const [isPrivacyConsentOpen, setIsPrivacyConsentOpen] = useState<boolean>(false);
   const [isPrivacyPolicyViewerOpen, setIsPrivacyPolicyViewerOpen] = useState<boolean>(false);
+  const [isWaiverModalOpen, setIsWaiverModalOpen] = useState<boolean>(false);
+  const [isWaiverViewerOpen, setIsWaiverViewerOpen] = useState<boolean>(false);
+  const [dismissedWaiverThisSession, setDismissedWaiverThisSession] = useState<boolean>(false);
   
   // Consent history records stored in localStorage (userId -> PrivacyConsentRecord[])
   const [consentHistory, setConsentHistory] = useState<Record<string, PrivacyConsentRecord[]>>(() => {
@@ -452,21 +459,57 @@ export default function App() {
     return consented;
   };
 
+  useEffect(() => {
+    setDismissedWaiverThisSession(false);
+  }, [currentUserId]);
+
   // Automatically check on currentUser change (first login only, never prompts again if accepted)
   useEffect(() => {
     if (isAuthenticated && currentUser) {
       // Staff members (Leslie & Jorge) have master access and are not blocked
       if (currentUser.role === 'staff') {
         setIsPrivacyConsentOpen(false);
+        setIsWaiverModalOpen(false);
         return;
       }
       if (!currentUserHasConsented(currentUser.id)) {
         setIsPrivacyConsentOpen(true);
+        setIsWaiverModalOpen(false);
       } else {
         setIsPrivacyConsentOpen(false);
+        const hasSignedWaiver = Boolean(currentUser.emergencyContact?.waiver?.signedAt);
+        if (!hasSignedWaiver && !dismissedWaiverThisSession) {
+          setIsWaiverModalOpen(true);
+        } else if (hasSignedWaiver) {
+          setIsWaiverModalOpen(false);
+        }
       }
     }
-  }, [currentUserId, isAuthenticated, consentHistory]);
+  }, [currentUserId, isAuthenticated, consentHistory, currentUser?.emergencyContact?.waiver?.signedAt, dismissedWaiverThisSession]);
+
+  const handleSaveLiabilityWaiver = (
+    userId: string,
+    waiver: LiabilityWaiverRecord,
+    isMinor: boolean,
+    tutorName?: string
+  ) => {
+    const target = users.find(u => u.id === userId) || currentUser;
+    const prevEmergency = target?.emergencyContact || { name: '', phone: '', relationship: '' };
+    handleUpdateAthleteProfile(userId, {
+      emergencyContact: {
+        ...prevEmergency,
+        name: waiver.emergencyContactName,
+        phone: waiver.emergencyContactPhone,
+        relationship: prevEmergency.relationship || (isMinor ? 'Padre / Tutor' : 'Emergencia'),
+        isMinor,
+        tutorName,
+        waiver,
+      },
+    });
+    setIsWaiverModalOpen(false);
+    setSentToastMsg('¡Carta Responsiva y Ficha Médica firmadas y respaldadas!');
+    setTimeout(() => setSentToastMsg(null), 4000);
+  };
 
   const handleConsentAccepted = (record: PrivacyConsentRecord) => {
     try {
@@ -847,6 +890,9 @@ export default function App() {
     expiryDate?: string;
     password?: string;
     switchToCreatedUser?: boolean;
+    isMinor?: boolean;
+    tutorName?: string;
+    waiverSignedPhysical?: boolean;
   }) => {
     const isFreeOrFamily = newUser.planName === 'Familia & Amigos (Sin Corte)' || newUser.planName === 'Cortesía / Beca (Sin Corte)' || newUser.billingDayOfMonth === 0;
     const fee = isFreeOrFamily
@@ -860,23 +906,50 @@ export default function App() {
     const defaultExpiry = isFreeOrFamily ? 'Permanente' : (newUser.expiryDate || `2024-05-${billDay.toString().padStart(2, '0')}`);
     const autoUsername = generateUniqueUsername(newUser.name, users);
     const finalEmail = newUser.email?.trim() || `${autoUsername}@kinetix.fit`;
+    const nowIso = new Date().toISOString();
+    const dateParts = formatMexicoCityDateParts(nowIso);
+    const newUserId = `user-${Date.now()}`;
 
     const createdUser: UserProfile = {
-      id: `user-${Date.now()}`,
+      id: newUserId,
       name: newUser.name,
       email: finalEmail,
       username: autoUsername,
       role: 'athlete',
       phone: '+52 (55) 0000-0000',
       avatarUrl: '',
-      birthDate: '1998-01-01',
+      birthDate: newUser.isMinor ? '2012-01-01' : '1998-01-01',
       gender: newUser.gender,
       heightCm: newUser.heightCm,
       weightUnit: 'kg',
       emergencyContact: {
-        name: 'Pendiente',
+        name: newUser.tutorName?.trim() || 'Pendiente',
         phone: 'Pendiente',
-        relationship: 'Familiar',
+        relationship: newUser.isMinor ? 'Padre / Tutor' : 'Familiar',
+        isMinor: Boolean(newUser.isMinor),
+        tutorName: newUser.isMinor ? (newUser.tutorName?.trim() || undefined) : undefined,
+        waiver: newUser.waiverSignedPhysical
+          ? {
+              waiverId: `waiver-phys-${newUserId}`,
+              waiverType: newUser.isMinor ? 'minor' : 'adult',
+              waiverVersion: CURRENT_LIABILITY_WAIVER_VERSION,
+              signedByName: newUser.isMinor
+                ? (newUser.tutorName?.trim() || 'Padre / Tutor (Archivo Físico)')
+                : newUser.name,
+              athleteName: newUser.name,
+              tutorName: newUser.isMinor ? (newUser.tutorName?.trim() || undefined) : undefined,
+              bloodType: 'Ver archivo físico',
+              allergies: 'Ninguna',
+              medicalConditions: 'Ninguno',
+              emergencyContactName: newUser.tutorName?.trim() || 'Ver archivo físico',
+              emergencyContactPhone: 'Ver archivo físico',
+              signatureDataUrl: '',
+              signedAt: nowIso,
+              signedDateDisplay: dateParts.fullDisplay,
+              signedMethod: 'physical_paper',
+              physicalNote: 'Carta Responsiva entregada y firmada en físico al dar de alta.',
+            }
+          : undefined,
       },
       membership: {
         id: `mem-${Date.now()}`,
@@ -1360,6 +1433,13 @@ export default function App() {
           onLogout={handleLogout}
           onClose={() => setIsProfileModalOpen(false)}
           onOpenPrivacyPolicy={() => setIsPrivacyPolicyViewerOpen(true)}
+          onOpenLiabilityWaiver={() => {
+            if (currentUser.emergencyContact?.waiver?.signedAt) {
+              setIsWaiverViewerOpen(true);
+            } else {
+              setIsWaiverModalOpen(true);
+            }
+          }}
         />
       )}
 
@@ -1403,6 +1483,35 @@ export default function App() {
         gymLogoUrl={gymLogoUrl}
         isOpen={isPrivacyPolicyViewerOpen}
         onClose={() => setIsPrivacyPolicyViewerOpen(false)}
+      />
+
+      {/* Carta Responsiva (Adulto o Menor) con Firma Digital y Ficha Médica (Bloqueo obligatorio si falta) */}
+      <LiabilityWaiverModal
+        targetUser={currentUser}
+        isOpen={isWaiverModalOpen}
+        allowDismiss={Boolean(currentUser.emergencyContact?.waiver?.signedAt)}
+        onSaveWaiver={(waiver, isMinor, tutorName) =>
+          handleSaveLiabilityWaiver(currentUser.id, waiver, isMinor, tutorName)
+        }
+        onDismissForSession={() => {
+          setDismissedWaiverThisSession(true);
+          setIsWaiverModalOpen(false);
+        }}
+        onClose={() => {
+          setDismissedWaiverThisSession(true);
+          setIsWaiverModalOpen(false);
+        }}
+      />
+
+      {/* Visor / Impresión Oficial de Carta Responsiva Firmada */}
+      <LiabilityWaiverViewerModal
+        targetUser={currentUser}
+        isOpen={isWaiverViewerOpen}
+        onClose={() => setIsWaiverViewerOpen(false)}
+        onRequestReSign={() => {
+          setIsWaiverViewerOpen(false);
+          setIsWaiverModalOpen(true);
+        }}
       />
     </div>
   );

@@ -61,6 +61,11 @@ interface KinetixResponsiveAppProps {
     heightCm: number;
     billingDayOfMonth?: number;
     expiryDate?: string;
+    password?: string;
+    switchToCreatedUser?: boolean;
+    isMinor?: boolean;
+    tutorName?: string;
+    waiverSignedPhysical?: boolean;
   }) => void;
   onCreateStaffMember?: (staffData: {
     name: string;

@@ -12,8 +12,11 @@ import {
   EnduranceTimeTestRecord
 } from '../../types';
 import { CURRENT_PRIVACY_NOTICE_VERSION } from '../../data/privacyNoticeContent';
+import { CURRENT_LIABILITY_WAIVER_VERSION, formatMexicoCityDateParts } from '../../data/liabilityWaiverContent';
 import { getPaymentGroup, PAYMENT_COLOR_GROUPS, PaymentColorCode, NO_CUTOFF_CONFIG } from '../../utils/paymentColorCodes';
 import { useModalBackHandler } from '../../utils/useModalBackHandler';
+import { LiabilityWaiverModal } from '../common/LiabilityWaiverModal';
+import { LiabilityWaiverViewerModal } from '../common/LiabilityWaiverViewerModal';
 import { ExcelExportModal } from '../common/ExcelExportModal';
 import { AnnualArchiveModal } from '../common/AnnualArchiveModal';
 import { UserAvatar } from '../common/UserAvatar';
@@ -83,7 +86,8 @@ import {
   MessageCircle,
   Smartphone,
   Share2,
-  Archive
+  Archive,
+  FileSignature
 } from 'lucide-react';
 import { ShareCredentialsWhatsAppModal } from '../common/ShareCredentialsWhatsAppModal';
 
@@ -113,6 +117,9 @@ interface StaffManagementViewProps {
     expiryDate?: string;
     password?: string;
     switchToCreatedUser?: boolean;
+    isMinor?: boolean;
+    tutorName?: string;
+    waiverSignedPhysical?: boolean;
   }) => void;
   onCreateStaffMember?: (staffData: {
     name: string;
@@ -272,6 +279,9 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
   const [planName, setPlanName] = useState<KinetixPlanName>('Kinetix');
   const [billingDay, setBillingDay] = useState<number>(15);
   const [initialPassword, setInitialPassword] = useState('kinetix123');
+  const [createIsMinor, setCreateIsMinor] = useState(false);
+  const [createTutorName, setCreateTutorName] = useState('');
+  const [createPhysicalWaiverSigned, setCreatePhysicalWaiverSigned] = useState(false);
   const [createdSuccessMsg, setCreatedSuccessMsg] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [createdAthleteData, setCreatedAthleteData] = useState<{ athlete: UserProfile; password: string } | null>(null);
@@ -376,6 +386,8 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
 
   // Batch evaluation grid modal state ("Evaluar a Todos de un Jalón")
   const [showBatchEvaluationGrid, setShowBatchEvaluationGrid] = useState<boolean>(false);
+  const [waiverSignTarget, setWaiverSignTarget] = useState<UserProfile | null>(null);
+  const [waiverViewTarget, setWaiverViewTarget] = useState<UserProfile | null>(null);
 
   useModalBackHandler(
     Boolean(
@@ -1823,6 +1835,9 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
       expiryDate: expiry,
       password: pass,
       switchToCreatedUser: false, // El dueño / coach se queda en su panel administrativo
+      isMinor: createIsMinor,
+      tutorName: createIsMinor ? createTutorName.trim() : undefined,
+      waiverSignedPhysical: createPhysicalWaiverSigned,
     });
 
     setCreatedAthleteData({ athlete: tempAthleteObj, password: pass });
@@ -3858,14 +3873,105 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                       </span>
                     )}
                   </div>
-                  {/* LFPDPPP Consent Status Indicator */}
-                  <div className="text-[10px] flex items-center gap-1.5 pt-0.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                    <span className="text-neutral-400">Privacidad:</span>
-                    {consentHistory?.[athlete.id]?.some(c => c.privacy_notice_version === CURRENT_PRIVACY_NOTICE_VERSION && c.privacy_notice_accepted && c.sensitive_data_consent) ? (
-                      <span className="text-emerald-400 font-semibold">✓ Aceptado ({CURRENT_PRIVACY_NOTICE_VERSION})</span>
+                  {/* LFPDPPP Consent Status + Carta Responsiva Indicator */}
+                  <div className="text-[10px] flex items-center gap-2 flex-wrap pt-0.5">
+                    <span className="inline-flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                      <span className="text-neutral-400">Privacidad:</span>
+                      {consentHistory?.[athlete.id]?.some(c => c.privacy_notice_version === CURRENT_PRIVACY_NOTICE_VERSION && c.privacy_notice_accepted && c.sensitive_data_consent) ? (
+                        <span className="text-emerald-400 font-semibold">✓ Aceptado</span>
+                      ) : (
+                        <span className="text-amber-400 font-medium">⚠️ Pendiente</span>
+                      )}
+                    </span>
+
+                    <span className="text-neutral-700">·</span>
+
+                    {athlete.emergencyContact?.waiver?.signedAt ? (
+                      <button
+                        type="button"
+                        onClick={() => setWaiverViewTarget(athlete)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-semibold transition-all cursor-pointer bg-emerald-950/60 hover:bg-emerald-900/70 border-emerald-700/60 text-emerald-300"
+                        title={`Ver / Imprimir Carta Responsiva (${athlete.emergencyContact.waiver.bloodType || 'Ficha médica'})`}
+                      >
+                        <FileSignature className="w-3 h-3" />
+                        <span>
+                          ✓ Carta ({athlete.emergencyContact.waiver.signedMethod === 'physical_paper' ? 'Física' : athlete.emergencyContact.waiver.waiverType === 'minor' ? 'Menor' : 'Digital'})
+                        </span>
+                      </button>
                     ) : (
-                      <span className="text-amber-400 font-medium">⚠️ Pendiente (1er acceso)</span>
+                      <div className="inline-flex items-center gap-1 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => setWaiverSignTarget(athlete)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-semibold transition-all cursor-pointer bg-amber-950/60 hover:bg-amber-900/70 border-amber-700/60 text-amber-300"
+                          title="Capturar firma digital o ficha médica en gimnasio"
+                        >
+                          <FileSignature className="w-3 h-3" />
+                          <span>⏳ Sin Carta</span>
+                        </button>
+
+                        {onUpdateAthleteProfile && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nowIso = new Date().toISOString();
+                              const dateParts = formatMexicoCityDateParts(nowIso);
+                              const prevEmergency = athlete.emergencyContact || { name: '', phone: '', relationship: '' };
+                              const isMinor = Boolean(prevEmergency.isMinor);
+                              onUpdateAthleteProfile(athlete.id, {
+                                emergencyContact: {
+                                  ...prevEmergency,
+                                  waiver: {
+                                    waiverId: `waiver-phys-${athlete.id}-${Date.now()}`,
+                                    waiverType: isMinor ? 'minor' : 'adult',
+                                    waiverVersion: CURRENT_LIABILITY_WAIVER_VERSION,
+                                    signedByName: isMinor
+                                      ? (prevEmergency.tutorName || 'Padre / Tutor (Archivo Físico)')
+                                      : athlete.name,
+                                    athleteName: athlete.name,
+                                    tutorName: prevEmergency.tutorName,
+                                    bloodType: 'Ver archivo físico',
+                                    allergies: 'Ninguna',
+                                    medicalConditions: 'Ninguno',
+                                    emergencyContactName: prevEmergency.name || 'Ver archivo físico',
+                                    emergencyContactPhone: prevEmergency.phone || 'Ver archivo físico',
+                                    signatureDataUrl: '',
+                                    signedAt: nowIso,
+                                    signedDateDisplay: dateParts.fullDisplay,
+                                    signedMethod: 'physical_paper',
+                                    physicalNote: 'Carta Responsiva firmada en hoja física (Archivo Kinetix Functional Zone).',
+                                  },
+                                },
+                              });
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-semibold transition-all cursor-pointer bg-blue-950/60 hover:bg-blue-900/70 border-blue-700/60 text-blue-200"
+                            title="Marcar que este alumno ya entregó su Carta Responsiva firmada en papel físico"
+                          >
+                            <span>✓ En Físico</span>
+                          </button>
+                        )}
+
+                        {onSendBatchNotification && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSendBatchNotification(
+                                'Carta Responsiva Pendiente · Kinetix',
+                                `Hola ${athlete.name.split(' ')[0]}, tu Carta Responsiva está pendiente. Por favor fírmala al entrar en la app o entrega tu hoja física firmada en recepción.`,
+                                [athlete.id]
+                              );
+                              setBatchSentSuccess(true);
+                              setTimeout(() => setBatchSentSuccess(false), 3500);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-semibold transition-all cursor-pointer bg-neutral-900 hover:bg-neutral-800 border-neutral-700 text-neutral-300"
+                            title="Enviar aviso de Carta Responsiva pendiente al alumno"
+                          >
+                            <Bell className="w-2.5 h-2.5 text-amber-400" />
+                            <span>Avisar</span>
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -4205,6 +4311,9 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                     setPlanName('Kinetix');
                     setBillingDay(15);
                     setInitialPassword('kinetix123');
+                    setCreateIsMinor(false);
+                    setCreateTutorName('');
+                    setCreatePhysicalWaiverSigned(false);
                   }}
                   className="w-full py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-medium transition-colors"
                 >
@@ -4387,6 +4496,44 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                   </p>
                 </div>
 
+                {/* Carta Responsiva (Menor / Ya firmada en físico) */}
+                <div className="p-3 rounded-2xl bg-neutral-950 border border-neutral-800 space-y-2.5 text-xs">
+                  <div className="font-semibold text-white flex items-center gap-1.5">
+                    <FileSignature className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>Carta Responsiva (Físico / Menor de Edad)</span>
+                  </div>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-neutral-300">
+                    <input
+                      type="checkbox"
+                      checked={createIsMinor}
+                      onChange={(e) => setCreateIsMinor(e.target.checked)}
+                      className="rounded border-neutral-700 bg-neutral-900 text-red-600"
+                    />
+                    <span>Es menor de edad (Carta firmada por Padre / Tutor)</span>
+                  </label>
+
+                  {createIsMinor && (
+                    <input
+                      type="text"
+                      value={createTutorName}
+                      onChange={(e) => setCreateTutorName(e.target.value)}
+                      placeholder="Nombre completo del Padre, Madre o Tutor(a)"
+                      className="w-full bg-neutral-900 border border-neutral-700 rounded-xl px-3 py-2 text-white text-xs focus:border-red-500 outline-none"
+                    />
+                  )}
+
+                  <label className="flex items-center gap-2 cursor-pointer text-emerald-300 font-medium">
+                    <input
+                      type="checkbox"
+                      checked={createPhysicalWaiverSigned}
+                      onChange={(e) => setCreatePhysicalWaiverSigned(e.target.checked)}
+                      className="rounded border-neutral-700 bg-neutral-900 text-emerald-500"
+                    />
+                    <span>✓ Ya entregó Carta Responsiva firmada en físico</span>
+                  </label>
+                </div>
+
                 {/* Legal Consent Preview Notice */}
                 <div className="p-3 rounded-2xl bg-blue-950/40 border border-blue-500/30 text-[11px] text-blue-200 space-y-1">
                   <div className="font-semibold text-blue-300 flex items-center gap-1.5">
@@ -4394,7 +4541,7 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                     <span>Aviso Previo de Consentimiento LFPDPPP</span>
                   </div>
                   <p className="text-neutral-300 text-[10px] leading-relaxed">
-                    Al completar el alta, la cuenta queda creada. Al primer acceso del alumno, el sistema le desplegará de forma obligatoria e ineludible la pantalla de consentimiento del <strong>Aviso de Privacidad Integral</strong> para autorizar el tratamiento de sus datos sensibles antes de capturar datos de composición corporal o salud.
+                    Al completar el alta, la cuenta queda creada. Al primer acceso del alumno, el sistema le desplegará de forma obligatoria e ineludible el <strong>Aviso de Privacidad Integral</strong>{createPhysicalWaiverSigned ? ' (su Carta Responsiva ya quedará registrada como firmada en físico).' : ' y su Carta Responsiva.'}
                   </p>
                 </div>
 
@@ -4875,28 +5022,60 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                     </div>
 
                     {selectedAthleteForPayment.role === 'athlete' && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="text-neutral-300 font-medium block mb-1">Contacto Emergencia</label>
-                          <input
-                            type="text"
-                            value={editEmergencyName}
-                            onChange={(e) => setEditEmergencyName(e.target.value)}
-                            placeholder="Nombre familiar"
-                            className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white text-xs focus:border-red-500 outline-none"
-                          />
+                      <>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="text-neutral-300 font-medium block mb-1">Contacto Emergencia</label>
+                            <input
+                              type="text"
+                              value={editEmergencyName}
+                              onChange={(e) => setEditEmergencyName(e.target.value)}
+                              placeholder="Nombre familiar"
+                              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white text-xs focus:border-red-500 outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-neutral-300 font-medium block mb-1">Teléfono Emergencia</label>
+                            <input
+                              type="tel"
+                              value={editEmergencyPhone}
+                              onChange={(e) => setEditEmergencyPhone(e.target.value)}
+                              placeholder="Teléfono"
+                              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white text-xs focus:border-red-500 outline-none"
+                            />
+                          </div>
                         </div>
-                        <div>
-                          <label className="text-neutral-300 font-medium block mb-1">Teléfono Emergencia</label>
-                          <input
-                            type="tel"
-                            value={editEmergencyPhone}
-                            onChange={(e) => setEditEmergencyPhone(e.target.value)}
-                            placeholder="Teléfono"
-                            className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white text-xs focus:border-red-500 outline-none"
-                          />
+
+                        {/* Carta Responsiva & Ficha Médica desde Perfil */}
+                        <div className="p-3 rounded-2xl bg-neutral-950 border border-neutral-800 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="text-xs font-bold text-white block">
+                              Carta Responsiva &amp; Ficha Médica
+                            </span>
+                            <span className="text-[10px] text-neutral-400 block truncate">
+                              {selectedAthleteForPayment.emergencyContact?.waiver?.signedAt
+                                ? `Firmada (${selectedAthleteForPayment.emergencyContact.waiver.waiverType === 'minor' ? 'Menor / Tutor' : 'Adulto'}) · Sangre: ${selectedAthleteForPayment.emergencyContact.waiver.bloodType || 'N/E'}`
+                                : 'Pendiente de firma (Adulto o Menor/Tutor)'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const target = selectedAthleteForPayment;
+                              setSelectedAthleteForPayment(null);
+                              if (target.emergencyContact?.waiver?.signedAt) {
+                                setWaiverViewTarget(target);
+                              } else {
+                                setWaiverSignTarget(target);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors"
+                          >
+                            <FileSignature className="w-3.5 h-3.5" />
+                            <span>{selectedAthleteForPayment.emergencyContact?.waiver?.signedAt ? 'Ver / Imprimir' : 'Firmar Ahora'}</span>
+                          </button>
                         </div>
-                      </div>
+                      </>
                     )}
                   </div>
                 )}
@@ -8018,6 +8197,47 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
             if (onUpdateAthleteProfile) {
               onUpdateAthleteProfile(athleteToShareWhatsApp.athlete.id, { phone: newPhone });
             }
+          }}
+        />
+      )}
+
+      {/* MODAL: FIRMAR / CAPTURAR CARTA RESPONSIVA (ADULTO O MENOR) EN GIMNASIO */}
+      {waiverSignTarget && (
+        <LiabilityWaiverModal
+          targetUser={waiverSignTarget}
+          isOpen={Boolean(waiverSignTarget)}
+          isStaffAssisting={true}
+          onSaveWaiver={(waiver, isMinor, tutorName) => {
+            if (onUpdateAthleteProfile) {
+              const prevEmergency = waiverSignTarget.emergencyContact || { name: '', phone: '', relationship: '' };
+              onUpdateAthleteProfile(waiverSignTarget.id, {
+                emergencyContact: {
+                  ...prevEmergency,
+                  name: waiver.emergencyContactName,
+                  phone: waiver.emergencyContactPhone,
+                  relationship: prevEmergency.relationship || (isMinor ? 'Padre / Tutor' : 'Emergencia'),
+                  isMinor,
+                  tutorName,
+                  waiver,
+                },
+              });
+            }
+            setWaiverSignTarget(null);
+          }}
+          onClose={() => setWaiverSignTarget(null)}
+        />
+      )}
+
+      {/* MODAL: VER / IMPRIMIR CARTA RESPONSIVA FIRMADA */}
+      {waiverViewTarget && (
+        <LiabilityWaiverViewerModal
+          targetUser={waiverViewTarget}
+          isOpen={Boolean(waiverViewTarget)}
+          onClose={() => setWaiverViewTarget(null)}
+          onRequestReSign={() => {
+            const target = waiverViewTarget;
+            setWaiverViewTarget(null);
+            setWaiverSignTarget(target);
           }}
         />
       )}
